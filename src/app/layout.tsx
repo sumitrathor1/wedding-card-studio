@@ -2,15 +2,15 @@ import type { Metadata } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Wedding Card Studio — Hindi & English Invitation Personalizer",
+  title: "Mohit Rathor ❤️ Divya Rathor — Wedding Celebration & Management Platform",
   description:
-    "Upload wedding invitation cards, personalize guest names in Hindi and English with realistic handwritten fonts, and export high-resolution PNG, JPG, PDF, and bulk ZIPs.",
+    "Two Souls, One Beautiful Journey. Official wedding celebration website, RSVP, multi-page invitation studio, and wedding management platform for Mohit Rathor & Divya Rathor.",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="en" className="h-full antialiased">
-      <body className="min-h-full flex flex-col bg-[#faf9f7] text-zinc-900">
+    <html lang="en" className="h-full antialiased scroll-smooth">
+      <body className="min-h-full flex flex-col bg-[#FFF9F0] text-[#292020]">
         {children}
       </body>
     </html>

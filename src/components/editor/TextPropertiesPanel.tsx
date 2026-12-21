@@ -17,6 +17,7 @@ import React from "react";
 import { Button, Input, Textarea } from "@/components/ui/primitives";
 import { FONT_CATALOG } from "@/constants/fonts";
 import { PEN_PRESETS, QUICK_INK_COLORS } from "@/constants/penPresets";
+import { transliterateEnglishToHindi } from "@/lib/fonts/transliterate";
 import { containsDevanagari } from "@/lib/validation/names";
 import { PenPresetId, TextLayerConfig } from "@/types/canvas";
 
@@ -160,6 +161,20 @@ export function TextPropertiesPanel({
                   {sample}
                 </button>
               ))}
+              <button
+                type="button"
+                disabled={activeLayer.locked}
+                onClick={() =>
+                  onUpdateLayer(
+                    activeLayer.id,
+                    { text: transliterateEnglishToHindi(activeLayer.text) },
+                    true
+                  )
+                }
+                className="px-2 py-0.5 text-[11px] rounded-md bg-rose-50 hover:bg-rose-100 text-rose-800 border border-rose-200 font-medium transition-colors cursor-pointer"
+              >
+                Convert English → हिंदी
+              </button>
             </div>
           </div>
 

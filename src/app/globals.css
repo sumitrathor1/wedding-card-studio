@@ -128,21 +128,47 @@
 }
 
 :root {
-  --background: #faf9f7;
-  --foreground: #18181b;
+  --background: #fff9f0;
+  --foreground: #292020;
+  --royal-maroon: #641e32;
+  --deep-burgundy: #451526;
+  --champagne-gold: #d6b879;
+  --warm-ivory: #fff9f0;
+  --rose-pink: #e8a6a1;
+  --soft-beige: #f5ede2;
 }
 
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --font-serif: "Playfair Display", Georgia, serif;
 }
 
 body {
   background: var(--background);
   color: var(--foreground);
-  font-family: var(--font-geist-sans), system-ui, -apple-system, sans-serif;
+  font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+}
+
+.font-luxury {
+  font-family: "Playfair Display", Georgia, serif;
+}
+
+.font-ceremonial-hi {
+  font-family: "Tiro Devanagari Hindi", "Noto Sans Devanagari", serif;
+}
+
+@keyframes slowZoom {
+  0% {
+    transform: scale(1);
+  }
+  100% {
+    transform: scale(1.08);
+  }
+}
+
+.animate-slow-zoom {
+  animation: slowZoom 22s ease-in-out infinite alternate;
 }
 
 .canvas-checkerboard {
