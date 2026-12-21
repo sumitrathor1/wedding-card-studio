@@ -17,8 +17,8 @@ export const PEN_PRESETS: PenPreset[] = [
     id: "blue-ballpoint",
     label: "Blue Ballpoint",
     description: "Classic Reynolds-style blue ballpoint pen ink",
-    fill: "#1D4ED8",
-    opacity: 0.91,
+    fill: "#173DA6",
+    opacity: 0.92,
     angle: -0.7,
     charSpacing: 15,
     inkTexture: true,
@@ -71,7 +71,7 @@ export const PEN_PRESETS: PenPreset[] = [
 ];
 
 export const QUICK_INK_COLORS = [
-  "#1D4ED8", // Blue ballpoint
+  "#173DA6", // Blue ballpoint
   "#1E3A5F", // Dark blue
   "#18181B", // Black ink
   "#7F1D1D", // Maroon

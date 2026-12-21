@@ -102,9 +102,14 @@ export function createDefaultTextLayer(
   template: CardTemplate | null,
   overrides: Partial<TextLayerConfig> = {}
 ): TextLayerConfig {
-  const width = template?.width ?? 1000;
-  const height = template?.height ?? 1400;
-  const defaultFontSize = Math.max(28, Math.round(Math.min(width, height) * 0.048));
+  const width = template?.width ?? 3353;
+  const height = template?.height ?? 2871;
+  const defaultFontSize =
+    width === 3353 ? 95 : Math.max(24, Math.round(width * (95 / 3353)));
+  const defaultLeft =
+    width === 3353 ? 1714 : Math.round(width * (1714 / 3353));
+  const defaultTop =
+    height === 2871 ? 1473 : Math.round(height * (1473 / 2871));
 
   return {
     id: `txt-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
@@ -113,14 +118,14 @@ export function createDefaultTextLayer(
     fontSize: defaultFontSize,
     fontWeight: 400,
     fontStyle: "normal",
-    fill: "#1D4ED8",
-    opacity: 0.91,
+    fill: "#173DA6",
+    opacity: 0.92,
     angle: -0.7,
     charSpacing: 15,
     lineHeight: 1.2,
     textAlign: "left",
-    left: Math.round(width * 0.25),
-    top: Math.round(height * 0.42),
+    left: defaultLeft,
+    top: defaultTop,
     scaleX: 1,
     scaleY: 1,
     locked: false,
