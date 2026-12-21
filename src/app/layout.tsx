@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { BasePathFetchProvider } from "@/components/BasePathFetchProvider";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -11,6 +12,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="en" className="h-full antialiased scroll-smooth">
       <body className="min-h-full flex flex-col bg-[#FFF9F0] text-[#292020]">
+        <BasePathFetchProvider />
         {children}
       </body>
     </html>
