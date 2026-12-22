@@ -203,29 +203,44 @@ export function PublicWeddingSite({
 
       const first = loaded[0];
       const pxToMm = 25.4 / 150;
-      const firstW = Math.max(60, first.naturalWidth * pxToMm);
-      const firstH = Math.max(60, first.naturalHeight * pxToMm);
+      const uniformW = Math.max(60, first.naturalWidth * pxToMm);
+      const uniformH = Math.max(60, first.naturalHeight * pxToMm);
+      const uniformOrientation = uniformW > uniformH ? "landscape" : "portrait";
       const doc = new jsPDF({
-        orientation: firstW > firstH ? "landscape" : "portrait",
+        orientation: uniformOrientation,
         unit: "mm",
-        format: [firstW, firstH],
+        format: [uniformW, uniformH],
         compress: true,
       });
 
+      const MAX_W = 2000;
       loaded.forEach((img, i) => {
-        const w = Math.max(60, img.naturalWidth * pxToMm);
-        const h = Math.max(60, img.naturalHeight * pxToMm);
         if (i > 0) {
-          doc.addPage([w, h], w > h ? "landscape" : "portrait");
+          doc.addPage([uniformW, uniformH], uniformOrientation);
         }
+        const scale = Math.min(1, MAX_W / img.naturalWidth);
         const canvas = document.createElement("canvas");
-        canvas.width = img.naturalWidth;
-        canvas.height = img.naturalHeight;
+        canvas.width = Math.round(img.naturalWidth * scale);
+        canvas.height = Math.round(img.naturalHeight * scale);
         const ctx = canvas.getContext("2d");
         if (ctx) {
-          ctx.drawImage(img, 0, 0);
-          const dataUrl = canvas.toDataURL("image/jpeg", 0.94);
-          doc.addImage(dataUrl, "JPEG", 0, 0, w, h, undefined, "FAST");
+          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+          const dataUrl = canvas.toDataURL("image/jpeg", 0.82);
+
+          const imgRatio = img.naturalWidth / img.naturalHeight;
+          const pageRatio = uniformW / uniformH;
+          let drawW = uniformW;
+          let drawH = uniformH;
+          let offsetX = 0;
+          let offsetY = 0;
+          if (imgRatio > pageRatio) {
+            drawH = uniformW / imgRatio;
+            offsetY = (uniformH - drawH) / 2;
+          } else {
+            drawW = uniformH * imgRatio;
+            offsetX = (uniformW - drawW) / 2;
+          }
+          doc.addImage(dataUrl, "JPEG", offsetX, offsetY, drawW, drawH, undefined, "FAST");
         }
       });
 
@@ -748,11 +763,11 @@ export function PublicWeddingSite({
                 onClick={() => setShowAllPagesModal(true)}
                 className="rounded-xl overflow-hidden border border-[#D6B879]/35 bg-white/5 cursor-pointer hover:scale-[1.02] transition-transform"
               >
-                <div className="aspect-[3/4] overflow-hidden">
+                <div className="aspect-[4/3] overflow-hidden bg-black/20">
                   <img
                     src={page.imageUrl}
                     alt={page.title}
-                    className="w-full h-full object-cover"
+                    className="w-full h-full object-contain"
                   />
                 </div>
                 <div className="p-2 text-center text-[11px] text-[#D6B879]">

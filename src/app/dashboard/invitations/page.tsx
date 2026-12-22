@@ -160,7 +160,7 @@ export default function DashboardInvitationStudioPage() {
     }
   };
 
-  // Build complete multi-page PDF for a single guest name
+  // Build complete multi-page PDF for a single guest name (uniform page size, ~2-3 MB)
   const buildMultiPagePdfForGuest = async (
     guestName: string
   ): Promise<Uint8Array> => {
@@ -169,35 +169,52 @@ export default function DashboardInvitationStudioPage() {
 
     const firstPage = pages[0];
     const pxToMm = 25.4 / 150;
-    const firstW = Math.max(50, firstPage.width * pxToMm);
-    const firstH = Math.max(50, firstPage.height * pxToMm);
+    const uniformW = Math.max(50, firstPage.width * pxToMm);
+    const uniformH = Math.max(50, firstPage.height * pxToMm);
+    const uniformOrientation = uniformW > uniformH ? "landscape" : "portrait";
 
     const doc = new jsPDF({
-      orientation: firstW > firstH ? "landscape" : "portrait",
+      orientation: uniformOrientation,
       unit: "mm",
-      format: [firstW, firstH],
+      format: [uniformW, uniformH],
       compress: true,
     });
 
+    const MAX_PDF_IMG_WIDTH = 2000;
+
     for (let i = 0; i < pages.length; i++) {
       const page = pages[i];
-      const w = Math.max(50, page.width * pxToMm);
-      const h = Math.max(50, page.height * pxToMm);
       if (i > 0) {
-        doc.addPage([w, h], w > h ? "landscape" : "portrait");
+        doc.addPage([uniformW, uniformH], uniformOrientation);
       }
 
       // CRITICAL: Only render guest name on targetPageIndex; other pages stay 100% original!
       const layersForThisPage =
         i === targetPageIndex ? [{ ...textLayer, text: guestName }] : [];
 
+      const scaleFactor = Math.min(1, MAX_PDF_IMG_WIDTH / page.width);
       const imgDataUrl = await renderCardToDataUrl(page, layersForThisPage, {
         format: "jpeg",
-        quality: 0.94,
-        multiplier: 1,
+        quality: 0.82,
+        multiplier: scaleFactor,
       });
 
-      doc.addImage(imgDataUrl, "JPEG", 0, 0, w, h, undefined, "FAST");
+      // Fit page image inside uniform PDF dimensions without cropping or stretching
+      const imgRatio = page.width / page.height;
+      const pageRatio = uniformW / uniformH;
+      let drawW = uniformW;
+      let drawH = uniformH;
+      let offsetX = 0;
+      let offsetY = 0;
+      if (imgRatio > pageRatio) {
+        drawH = uniformW / imgRatio;
+        offsetY = (uniformH - drawH) / 2;
+      } else {
+        drawW = uniformH * imgRatio;
+        offsetX = (uniformW - drawW) / 2;
+      }
+
+      doc.addImage(imgDataUrl, "JPEG", offsetX, offsetY, drawW, drawH, undefined, "FAST");
     }
 
     const arrayBuffer = doc.output("arraybuffer");
@@ -386,11 +403,11 @@ export default function DashboardInvitationStudioPage() {
                         : "border-zinc-200 bg-white"
                     }`}
                   >
-                    <div className="aspect-[3/4] rounded-lg overflow-hidden bg-zinc-100 mb-1.5 relative">
+                    <div className="aspect-[4/3] rounded-lg overflow-hidden bg-[#F5EDE2] mb-1.5 relative">
                       <img
                         src={p.dataUrl}
                         alt={p.name}
-                        className="w-full h-full object-cover"
+                        className="w-full h-full object-contain"
                       />
                       {isTarget && (
                         <span className="absolute top-1 left-1 px-1.5 py-0.5 rounded bg-[#641E32] text-white text-[9px] font-semibold">
