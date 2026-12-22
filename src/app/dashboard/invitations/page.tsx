@@ -42,14 +42,14 @@ export default function DashboardInvitationStudioPage() {
   const [targetPageIndex, setTargetPageIndex] = useState(0);
   const [viewingPageIndex, setViewingPageIndex] = useState(0);
   const [textLayer, setTextLayer] = useState<TextLayerConfig>(() =>
-    createDefaultTextLayer(null, { text: "श्री मोहित राठौर" })
+    createDefaultTextLayer(null, { text: "श्री राहुल सिंह" })
   );
 
   // Transliteration state
   const [inputMode, setInputMode] = useState<"transliterate" | "direct">(
     "transliterate"
   );
-  const [romanInput, setRomanInput] = useState("Mohit Rathor");
+  const [romanInput, setRomanInput] = useState("Shri Rahul Singh");
 
   // Canvas & UI state
   const [zoom, setZoom] = useState(0);
@@ -120,7 +120,7 @@ export default function DashboardInvitationStudioPage() {
       if (active) {
         setPages(samples);
         setTextLayer(
-          createDefaultTextLayer(samples[0], { text: "श्री मोहित राठौर" })
+          createDefaultTextLayer(samples[0], { text: "श्री राहुल सिंह" })
         );
       }
     }
@@ -624,7 +624,7 @@ export default function DashboardInvitationStudioPage() {
               {isPreview ? "Edit Position" : "Live Preview"}
             </Button>
           </div>
-          <div className="flex-1 relative min-h-[480px]">
+          <div className="flex-1 flex flex-col relative h-[560px]">
             <WeddingCanvas
               template={currentViewingPage}
               layers={isViewingTargetPage ? [textLayer] : []}

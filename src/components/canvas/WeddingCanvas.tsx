@@ -304,7 +304,7 @@ export function WeddingCanvas({
         ref={containerRef}
         className="flex-1 overflow-auto flex items-center justify-center p-6"
       >
-        {!template ? (
+        {!template && (
           <div className="max-w-md text-center p-8 rounded-2xl bg-white border border-zinc-200 shadow-sm">
             <p className="text-base font-semibold text-zinc-800">
               No Card Template Selected
@@ -314,22 +314,23 @@ export function WeddingCanvas({
               card from the Templates panel on the left.
             </p>
           </div>
-        ) : (
-          <div
-            className="relative shadow-xl ring-1 ring-black/10 rounded-xs bg-white transition-shadow"
-            style={{
-              width: Math.round(template.width * effectiveScale),
-              height: Math.round(template.height * effectiveScale),
-            }}
-          >
-            <canvas ref={canvasElRef} />
-            {isPreviewMode && (
-              <div className="absolute top-3 right-3 px-2.5 py-1 rounded-full bg-zinc-900/80 text-white text-xs font-medium backdrop-blur-xs pointer-events-none">
-                Live Preview Mode
-              </div>
-            )}
-          </div>
         )}
+        <div
+          className={`relative shadow-xl ring-1 ring-black/10 rounded-xs bg-white transition-shadow ${
+            !template ? "hidden" : ""
+          }`}
+          style={{
+            width: template ? Math.round(template.width * effectiveScale) : 0,
+            height: template ? Math.round(template.height * effectiveScale) : 0,
+          }}
+        >
+          <canvas ref={canvasElRef} />
+          {isPreviewMode && template && (
+            <div className="absolute top-3 right-3 px-2.5 py-1 rounded-full bg-zinc-900/80 text-white text-xs font-medium backdrop-blur-xs pointer-events-none">
+              Live Preview Mode
+            </div>
+          )}
+        </div>
       </div>
 
       {/* Bottom Floating Zoom Controls */}
