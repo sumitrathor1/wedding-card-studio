@@ -45,11 +45,8 @@ interface NavItem {
 const NAV_ITEMS: NavItem[] = [
   { label: "Overview", href: "/dashboard", icon: LayoutDashboard },
   { label: "Bookings & Bills", href: "/dashboard/bookings", icon: Receipt, module: "vendors" },
-  { label: "Guest Management", href: "/dashboard/guests", icon: Users, module: "guests" },
-  { label: "RSVP Responses", href: "/dashboard/rsvp", icon: MessageSquareHeart, module: "rsvp" },
   { label: "Invitation Studio", href: "/dashboard/invitations", icon: Sparkles, module: "invitations" },
   { label: "Events & Functions", href: "/dashboard/events", icon: CalendarDays, module: "events" },
-  { label: "Tasks & Checklist", href: "/dashboard/tasks", icon: CheckSquare, module: "tasks" },
   { label: "Website Content", href: "/dashboard/website", icon: Globe, module: "website" },
   { label: "Admin Management", href: "/dashboard/admins", icon: Shield, superAdminOnly: true },
   { label: "Settings & Logs", href: "/dashboard/settings", icon: Settings },

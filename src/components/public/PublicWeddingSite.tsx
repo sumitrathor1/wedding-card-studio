@@ -330,9 +330,6 @@ export function PublicWeddingSite({
             >
               Invitation
             </a>
-            <a href="#rsvp" className="hover:text-[#641E32] transition-colors">
-              RSVP
-            </a>
           </nav>
 
           <div className="flex items-center gap-2">
@@ -798,161 +795,6 @@ export function PublicWeddingSite({
         </div>
       </section>
 
-      {/* 2.7 PUBLIC RSVP */}
-      {profile?.rsvpEnabled !== false && (
-        <section id="rsvp" className="py-20 px-4 sm:px-6 max-w-2xl mx-auto">
-          <div className="text-center space-y-2 mb-10">
-            <p className="text-xs uppercase tracking-[0.25em] text-[#641E32] font-semibold">
-              Kindly Respond
-            </p>
-            <h2 className="font-luxury text-3xl sm:text-4xl font-semibold text-[#292020]">
-              Confirm Your Presence
-            </h2>
-            <p className="text-sm text-[#292020]/70">
-              Let us know you&apos;re coming so we can welcome you warmly.
-            </p>
-          </div>
-
-          <form
-            onSubmit={handleRsvpSubmit}
-            className="rounded-3xl bg-white border border-[#D6B879]/35 p-6 sm:p-8 shadow-sm space-y-4"
-          >
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div>
-                <label className="text-xs font-semibold text-[#292020] block mb-1">
-                  Your Full Name *
-                </label>
-                <input
-                  required
-                  value={rsvpForm.guestName}
-                  onChange={(e) =>
-                    setRsvpForm({ ...rsvpForm, guestName: e.target.value })
-                  }
-                  placeholder="e.g. Shri Rahul Singh"
-                  className="h-10 w-full rounded-xl border border-zinc-200 px-3 text-sm focus:outline-none focus:ring-2 focus:ring-[#641E32]/25"
-                />
-              </div>
-              <div>
-                <label className="text-xs font-semibold text-[#292020] block mb-1">
-                  Mobile Number *
-                </label>
-                <input
-                  required
-                  value={rsvpForm.phone}
-                  onChange={(e) =>
-                    setRsvpForm({ ...rsvpForm, phone: e.target.value })
-                  }
-                  placeholder="10-digit Indian mobile"
-                  className="h-10 w-full rounded-xl border border-zinc-200 px-3 text-sm focus:outline-none focus:ring-2 focus:ring-[#641E32]/25"
-                />
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div>
-                <label className="text-xs font-semibold text-[#292020] block mb-1">
-                  Attendance Confirmation
-                </label>
-                <select
-                  value={rsvpForm.attending}
-                  onChange={(e) =>
-                    setRsvpForm({ ...rsvpForm, attending: e.target.value })
-                  }
-                  className="h-10 w-full rounded-xl border border-zinc-200 px-3 text-sm bg-white"
-                >
-                  <option value="Attending">Joyfully Attending</option>
-                  <option value="Maybe">May Attend</option>
-                  <option value="Not Attending">Regretfully Unable</option>
-                </select>
-              </div>
-              <div>
-                <label className="text-xs font-semibold text-[#292020] block mb-1">
-                  Number of Attendees
-                </label>
-                <input
-                  type="number"
-                  min={1}
-                  max={25}
-                  value={rsvpForm.attendeeCount}
-                  onChange={(e) =>
-                    setRsvpForm({
-                      ...rsvpForm,
-                      attendeeCount: Math.max(1, Number(e.target.value) || 1),
-                    })
-                  }
-                  className="h-10 w-full rounded-xl border border-zinc-200 px-3 text-sm"
-                />
-              </div>
-            </div>
-
-            {events.length > 0 && (
-              <div>
-                <label className="text-xs font-semibold text-[#292020] block mb-1.5">
-                  Events Attending
-                </label>
-                <div className="flex flex-wrap gap-2">
-                  {events.map((ev) => {
-                    const checked = rsvpForm.selectedEvents.includes(ev.name);
-                    return (
-                      <button
-                        key={ev.id}
-                        type="button"
-                        onClick={() => toggleRsvpEvent(ev.name)}
-                        className={`px-3 py-1.5 rounded-full text-xs border cursor-pointer transition-colors ${
-                          checked
-                            ? "bg-[#641E32] text-white border-[#641E32]"
-                            : "bg-[#FFF9F0] text-[#292020] border-[#D6B879]/40"
-                        }`}
-                      >
-                        {ev.name}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            )}
-
-            <div>
-              <label className="text-xs font-semibold text-[#292020] block mb-1">
-                Blessings or Message (Optional)
-              </label>
-              <textarea
-                rows={3}
-                value={rsvpForm.message}
-                onChange={(e) =>
-                  setRsvpForm({ ...rsvpForm, message: e.target.value })
-                }
-                placeholder="Write a warm wish for Mohit & Divya..."
-                className="w-full rounded-xl border border-zinc-200 p-3 text-sm focus:outline-none focus:ring-2 focus:ring-[#641E32]/25"
-              />
-            </div>
-
-            {rsvpStatus.type === "error" && (
-              <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-xs text-red-700">
-                {rsvpStatus.message}
-              </div>
-            )}
-            {rsvpStatus.type === "success" && (
-              <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-800 flex items-center gap-2">
-                <CheckCircle2 className="w-4 h-4 shrink-0" />
-                {rsvpStatus.message}
-              </div>
-            )}
-
-            <button
-              type="submit"
-              disabled={rsvpStatus.type === "submitting"}
-              className="w-full h-11 rounded-xl bg-[#641E32] hover:bg-[#451526] text-[#FFF9F0] text-sm font-semibold inline-flex items-center justify-center gap-2 cursor-pointer transition-colors disabled:opacity-60"
-            >
-              <Send className="w-4 h-4" />
-              {rsvpStatus.type === "submitting"
-                ? "Submitting RSVP..."
-                : "Submit RSVP"}
-            </button>
-          </form>
-        </section>
-      )}
-
       {/* 2.8 FOOTER */}
       <footer className="bg-[#292020] text-[#FFF9F0] py-12 px-4 text-center space-y-4">
         <div className="font-luxury text-2xl sm:text-3xl font-semibold flex items-center justify-center gap-2">
@@ -982,9 +824,6 @@ export function PublicWeddingSite({
           </a>
           <a href="#invitation" className="hover:text-[#D6B879]">
             Invitation
-          </a>
-          <a href="#rsvp" className="hover:text-[#D6B879]">
-            RSVP
           </a>
           <Link href="/login" className="hover:text-[#D6B879]">
             Admin Portal
