@@ -21,6 +21,8 @@ export interface TextLayerConfig {
   textAlign: "left" | "center" | "right";
   left: number;
   top: number;
+  width?: number;
+  height?: number;
   scaleX: number;
   scaleY: number;
   locked: boolean;
