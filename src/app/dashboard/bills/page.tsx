@@ -32,6 +32,7 @@ import {
   parseExtraPhones,
 } from "@/lib/validation/phone";
 import { parseCsvFile, parseExcelFile, triggerBlobDownload } from "@/lib/bulk/parsers";
+import { compressImageFile } from "@/lib/image/compressImage";
 
 interface PaymentRecord {
   id: string;
@@ -504,8 +505,10 @@ export default function BillsManagementPage() {
 
     setUploadingFile(target);
     try {
+      const fileToUpload =
+        target === "image" ? await compressImageFile(file) : file;
       const fd = new FormData();
-      fd.append("file", file);
+      fd.append("file", fileToUpload);
       const res = await fetch("/api/upload", { method: "POST", body: fd });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Upload failed");

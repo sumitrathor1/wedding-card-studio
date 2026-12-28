@@ -27,6 +27,7 @@ import { BulkContactModal } from "@/components/bookings/BulkContactModal";
 import { Badge, Button, Input, Textarea } from "@/components/ui/primitives";
 import { triggerBlobDownload } from "@/lib/bulk/parsers";
 import { extractBillDetailsFromImage } from "@/lib/image/billOcr";
+import { compressImageFile } from "@/lib/image/compressImage";
 import {
   buildTelHref,
   buildWhatsAppHref,
@@ -327,10 +328,13 @@ export default function BookingsManagementPage() {
 
   const handlePhotoUploadAndOcr = async (file: File) => {
     setUploading(true);
-    setOcrMsg("Uploading & reading photo...");
+    setOcrMsg("Compressing & uploading photo...");
     try {
+      const fileToUpload = file.type.startsWith("image/")
+        ? await compressImageFile(file)
+        : file;
       const fd = new FormData();
-      fd.append("file", file);
+      fd.append("file", fileToUpload);
       const upRes = await fetch("/api/upload", { method: "POST", body: fd });
       const upData = await upRes.json();
       if (upRes.ok && upData.url) {
