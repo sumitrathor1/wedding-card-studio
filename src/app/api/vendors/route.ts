@@ -6,6 +6,7 @@ import {
   validateIndianPhone,
 } from "@/lib/auth/session";
 import { prisma } from "@/lib/db/prisma";
+import { serializeExtraPhones } from "@/lib/validation/phone";
 
 function nonNeg(val: unknown): number {
   const n = Number(val);
@@ -212,6 +213,7 @@ export async function POST(req: Request) {
       notes: String(body.notes || ""),
       status: String(body.status || "Booked"),
       attachmentUrl: String(body.attachmentUrl || ""),
+      extraPhones: serializeExtraPhones(body.extraPhones),
       eventId: body.eventId ? String(body.eventId) : null,
     },
     include: {
@@ -277,6 +279,10 @@ export async function PATCH(req: Request) {
           : undefined,
       alternatePhone:
         body.alternatePhone !== undefined ? String(body.alternatePhone) : undefined,
+      extraPhones:
+        body.extraPhones !== undefined
+          ? serializeExtraPhones(body.extraPhones)
+          : undefined,
       address: body.address !== undefined ? String(body.address) : undefined,
       venue: body.venue !== undefined ? String(body.venue) : undefined,
       category: body.category !== undefined ? String(body.category) : undefined,

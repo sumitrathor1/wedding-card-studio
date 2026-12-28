@@ -193,6 +193,7 @@ model Vendor {
   notes             String          @default("")
   status            String          @default("Not Contacted")
   attachmentUrl     String          @default("")
+  extraPhones       String          @default("[]")
   eventId           String?
   event             WeddingEvent?   @relation(fields: [eventId], references: [id], onDelete: SetNull)
   expenses          Expense[]
@@ -338,6 +339,7 @@ model Bill {
   vendorId      String?
   vendorName    String          @default("")
   vendorPhone   String          @default("")
+  extraPhones   String          @default("[]")
   personName    String          @default("")
   bookingRef    String          @default("")
   eventId       String?

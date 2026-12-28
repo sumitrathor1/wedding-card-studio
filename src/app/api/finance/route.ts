@@ -3,6 +3,7 @@ import { recordAuditLog } from "@/lib/audit/logger";
 import { requireAuth } from "@/lib/auth/session";
 import { ensureInitialWeddingData } from "@/lib/db/bootstrap";
 import { prisma } from "@/lib/db/prisma";
+import { serializeExtraPhones } from "@/lib/validation/phone";
 
 function roundINR(n: unknown): number {
   const num = Number(n);
@@ -202,6 +203,7 @@ export async function POST(req: Request) {
         vendorId: body.vendorId ? String(body.vendorId) : null,
         vendorName: String(body.vendorName || ""),
         vendorPhone: String(body.vendorPhone || ""),
+        extraPhones: serializeExtraPhones(body.extraPhones),
         personName: String(body.personName || ""),
         bookingRef: String(body.bookingRef || ""),
         eventId: body.eventId ? String(body.eventId) : null,
@@ -399,6 +401,10 @@ export async function PATCH(req: Request) {
           body.vendorName !== undefined ? String(body.vendorName) : undefined,
         vendorPhone:
           body.vendorPhone !== undefined ? String(body.vendorPhone) : undefined,
+        extraPhones:
+          body.extraPhones !== undefined
+            ? serializeExtraPhones(body.extraPhones)
+            : undefined,
         personName:
           body.personName !== undefined ? String(body.personName) : undefined,
         bookingRef:

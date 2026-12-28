@@ -127,3 +127,29 @@ export function revalidateParsedContacts(
     };
   });
 }
+
+export interface ExtraContactItem {
+  label: string;
+  phone: string;
+}
+
+export function parseExtraPhones(raw?: string | ExtraContactItem[] | null): ExtraContactItem[] {
+  if (!raw) return [];
+  try {
+    const parsed = typeof raw === "string" ? JSON.parse(raw) : raw;
+    if (!Array.isArray(parsed)) return [];
+    return parsed
+      .map((item) => ({
+        label: String(item?.label || "").trim(),
+        phone: String(item?.phone || "").trim(),
+      }))
+      .filter((item) => item.phone.length > 0);
+  } catch {
+    return [];
+  }
+}
+
+export function serializeExtraPhones(raw?: string | ExtraContactItem[] | null): string {
+  const cleaned = parseExtraPhones(raw);
+  return JSON.stringify(cleaned);
+}

@@ -25,7 +25,12 @@ import {
   Upload,
   X,
 } from "lucide-react";
-import { buildTelHref, buildWhatsAppHref } from "@/lib/validation/phone";
+import {
+  buildTelHref,
+  buildWhatsAppHref,
+  type ExtraContactItem,
+  parseExtraPhones,
+} from "@/lib/validation/phone";
 import { parseCsvFile, parseExcelFile, triggerBlobDownload } from "@/lib/bulk/parsers";
 
 interface PaymentRecord {
@@ -64,6 +69,7 @@ interface BillRecord {
   vendorId?: string | null;
   vendorName?: string | null;
   vendorPhone?: string | null;
+  extraPhones?: string | null;
   personName?: string | null;
   bookingRef?: string | null;
   eventId?: string | null;
@@ -92,6 +98,7 @@ interface BillFormState {
   vendorId: string;
   vendorName: string;
   vendorPhone: string;
+  extraPhones: ExtraContactItem[];
   personName: string;
   bookingRef: string;
   eventId: string;
@@ -124,6 +131,7 @@ const emptyBillForm = (): BillFormState => ({
   vendorId: "",
   vendorName: "",
   vendorPhone: "",
+  extraPhones: [],
   personName: "",
   bookingRef: "",
   eventId: "",
@@ -448,6 +456,7 @@ export default function BillsManagementPage() {
       vendorId: bill.vendorId || "",
       vendorName: bill.vendorName || bill.vendor?.businessName || bill.vendor?.name || "",
       vendorPhone: bill.vendorPhone || bill.vendor?.phone || "",
+      extraPhones: parseExtraPhones(bill.extraPhones),
       personName: bill.personName || bill.vendor?.personName || "",
       bookingRef: bill.bookingRef || bill.vendor?.bookingCode || "",
       eventId: bill.eventId || "",
@@ -539,6 +548,7 @@ export default function BillsManagementPage() {
         vendorId: billForm.vendorId || null,
         vendorName: billForm.vendorName.trim() || null,
         vendorPhone: billForm.vendorPhone.trim() || null,
+        extraPhones: billForm.extraPhones.filter((x) => x.phone.trim()),
         personName: billForm.personName.trim() || null,
         bookingRef: billForm.bookingRef.trim() || null,
         eventId: billForm.eventId || null,
@@ -1186,6 +1196,28 @@ export default function BillsManagementPage() {
                       <td className="p-3">
                         <div className="font-medium text-[#292020]">{vendorDisplay}</div>
                         {phone && <div className="text-[11px] text-[#6B5A5A]">{phone}</div>}
+                        {parseExtraPhones(bill.extraPhones).map((c, idx) => {
+                          const cTel = buildTelHref(c.phone);
+                          const cWa = buildWhatsAppHref(c.phone);
+                          return (
+                            <div key={idx} className="mt-0.5 flex items-center gap-1 text-[10px] text-[#6B5A5A]">
+                              <span>
+                                {c.label ? `${c.label}: ` : ""}
+                                {c.phone}
+                              </span>
+                              {cTel && (
+                                <a href={cTel} title={`Call ${c.phone}`} className="text-blue-700 hover:underline">
+                                  <Phone className="inline h-3 w-3" />
+                                </a>
+                              )}
+                              {cWa && (
+                                <a href={cWa} target="_blank" rel="noopener noreferrer" title={`WhatsApp ${c.phone}`} className="text-emerald-700 hover:underline">
+                                  <MessageCircle className="inline h-3 w-3" />
+                                </a>
+                              )}
+                            </div>
+                          );
+                        })}
                       </td>
                       <td className="p-3 text-[#6B5A5A]">
                         <div>{bill.bookingRef || "—"}</div>
@@ -1341,6 +1373,36 @@ export default function BillsManagementPage() {
                     </span>
                     {bill.dueDate && <span>Due: {formatDate(bill.dueDate)}</span>}
                   </div>
+
+                  {parseExtraPhones(bill.extraPhones).length > 0 && (
+                    <div className="mt-2.5 space-y-1.5 rounded-xl border border-[#E8DCD0] bg-[#FFFDF9] p-2.5">
+                      <span className="block text-[10px] font-semibold uppercase text-[#6B5A5A]">Additional Contacts</span>
+                      {parseExtraPhones(bill.extraPhones).map((c, idx) => {
+                        const cTel = buildTelHref(c.phone);
+                        const cWa = buildWhatsAppHref(c.phone);
+                        return (
+                          <div key={idx} className="flex items-center justify-between gap-2 text-xs">
+                            <span className="truncate text-[#292020]">
+                              {c.label ? <strong>{c.label}: </strong> : null}
+                              {c.phone}
+                            </span>
+                            <div className="flex items-center gap-1">
+                              {cTel && (
+                                <a href={cTel} className="rounded-lg bg-blue-50 p-1.5 text-blue-700" title={`Call ${c.phone}`}>
+                                  <Phone className="h-3 w-3" />
+                                </a>
+                              )}
+                              {cWa && (
+                                <a href={cWa} target="_blank" rel="noopener noreferrer" className="rounded-lg bg-emerald-50 p-1.5 text-emerald-700" title={`WhatsApp ${c.phone}`}>
+                                  <MessageCircle className="h-3 w-3" />
+                                </a>
+                              )}
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
 
                   <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-[#F0E6DA] pt-3">
                     {telHref && (
@@ -1506,6 +1568,75 @@ export default function BillsManagementPage() {
                     placeholder="10-digit mobile number"
                     className="w-full rounded-xl border border-[#E8DCD0] bg-white px-3 py-2 text-sm"
                   />
+                </div>
+
+                <div className="sm:col-span-2 rounded-xl border border-[#E8DCD0] bg-[#FAF4EC]/60 p-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-semibold text-[#451526]">
+                      Additional Phone Numbers ({billForm.extraPhones.length})
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setBillForm((p) => ({
+                          ...p,
+                          extraPhones: [...p.extraPhones, { label: "", phone: "" }],
+                        }))
+                      }
+                      className="inline-flex items-center gap-1 rounded-lg bg-[#641E32] px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-[#451526]"
+                    >
+                      <Plus className="h-3 w-3" /> Add Number
+                    </button>
+                  </div>
+                  {billForm.extraPhones.length > 0 && (
+                    <div className="mt-2.5 space-y-2">
+                      {billForm.extraPhones.map((item, idx) => (
+                        <div key={idx} className="flex flex-col gap-2 sm:flex-row sm:items-center">
+                          <input
+                            type="text"
+                            value={item.label}
+                            onChange={(e) =>
+                              setBillForm((p) => ({
+                                ...p,
+                                extraPhones: p.extraPhones.map((row, i) =>
+                                  i === idx ? { ...row, label: e.target.value } : row
+                                ),
+                              }))
+                            }
+                            placeholder="Label (e.g., Manager, Owner)"
+                            className="w-full rounded-lg border border-[#E8DCD0] bg-white px-2.5 py-1.5 text-xs sm:w-44"
+                          />
+                          <input
+                            type="tel"
+                            value={item.phone}
+                            onChange={(e) =>
+                              setBillForm((p) => ({
+                                ...p,
+                                extraPhones: p.extraPhones.map((row, i) =>
+                                  i === idx ? { ...row, phone: e.target.value } : row
+                                ),
+                              }))
+                            }
+                            placeholder="10-digit mobile number"
+                            className="flex-1 rounded-lg border border-[#E8DCD0] bg-white px-2.5 py-1.5 text-xs"
+                          />
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setBillForm((p) => ({
+                                ...p,
+                                extraPhones: p.extraPhones.filter((_, i) => i !== idx),
+                              }))
+                            }
+                            className="inline-flex items-center justify-center rounded-lg border border-rose-200 bg-white px-2 py-1.5 text-xs text-rose-600 hover:bg-rose-50"
+                            title="Remove number"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
                 </div>
 
                 <div>
@@ -1794,30 +1925,86 @@ export default function BillsManagementPage() {
               </div>
             </div>
 
+            {(viewBill.vendorPhone || viewBill.vendor?.phone || parseExtraPhones(viewBill.extraPhones).length > 0) && (
+              <div className="mt-4 rounded-xl border border-[#E8DCD0] bg-white p-3">
+                <h3 className="mb-2 text-xs font-bold uppercase tracking-wider text-[#641E32]">Contact Numbers</h3>
+                <div className="space-y-2">
+                  {[
+                    ...(viewBill.vendorPhone || viewBill.vendor?.phone
+                      ? [{ label: "Primary", phone: viewBill.vendorPhone || viewBill.vendor?.phone || "" }]
+                      : []),
+                    ...parseExtraPhones(viewBill.extraPhones),
+                  ].map((c, idx) => {
+                    const tel = buildTelHref(c.phone);
+                    const wa = buildWhatsAppHref(c.phone);
+                    return (
+                      <div key={idx} className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-[#FAF4EC] px-3 py-2 text-xs">
+                        <div>
+                          <span className="font-semibold text-[#451526]">{c.label || `Contact ${idx + 1}`}: </span>
+                          <span className="font-mono text-[#292020]">{c.phone}</span>
+                        </div>
+                        <div className="flex items-center gap-1.5">
+                          {tel && (
+                            <a
+                              href={tel}
+                              className="inline-flex items-center gap-1 rounded-lg border border-blue-200 bg-blue-50 px-2.5 py-1 text-[11px] font-semibold text-blue-700"
+                            >
+                              <Phone className="h-3 w-3" /> Call
+                            </a>
+                          )}
+                          {wa && (
+                            <a
+                              href={wa}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex items-center gap-1 rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-[11px] font-semibold text-emerald-700"
+                            >
+                              <MessageCircle className="h-3 w-3" /> WhatsApp
+                            </a>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
             {(viewBill.fileUrl || viewBill.pdfUrl) && (
-              <div className="mt-4 flex flex-wrap gap-2">
+              <div className="mt-4 space-y-3">
                 {viewBill.fileUrl && (
-                  <a
-                    href={viewBill.fileUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1.5 rounded-xl border border-[#E8DCD0] bg-white px-3 py-2 text-xs font-semibold text-[#451526]"
-                  >
-                    <ImageIcon className="h-4 w-4 text-[#641E32]" />
-                    Preview / Download Image
-                  </a>
+                  <div className="overflow-hidden rounded-xl border border-[#E8DCD0] bg-white p-2">
+                    <img
+                      src={viewBill.fileUrl}
+                      alt={viewBill.title}
+                      className="max-h-72 w-full rounded-lg object-contain"
+                    />
+                  </div>
                 )}
-                {viewBill.pdfUrl && (
-                  <a
-                    href={viewBill.pdfUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1.5 rounded-xl border border-[#E8DCD0] bg-white px-3 py-2 text-xs font-semibold text-[#451526]"
-                  >
-                    <FileText className="h-4 w-4 text-[#641E32]" />
-                    Open / Download PDF
-                  </a>
-                )}
+                <div className="flex flex-wrap gap-2">
+                  {viewBill.fileUrl && (
+                    <a
+                      href={viewBill.fileUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1.5 rounded-xl border border-[#E8DCD0] bg-white px-3 py-2 text-xs font-semibold text-[#451526]"
+                    >
+                      <ImageIcon className="h-4 w-4 text-[#641E32]" />
+                      Preview / Download Image
+                    </a>
+                  )}
+                  {viewBill.pdfUrl && (
+                    <a
+                      href={viewBill.pdfUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1.5 rounded-xl border border-[#E8DCD0] bg-white px-3 py-2 text-xs font-semibold text-[#451526]"
+                    >
+                      <FileText className="h-4 w-4 text-[#641E32]" />
+                      Open / Download PDF
+                    </a>
+                  )}
+                </div>
               </div>
             )}
 

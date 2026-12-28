@@ -54,8 +54,8 @@ export async function POST(req: Request) {
 
     const basePath = process.env.NEXT_PUBLIC_BASE_PATH || "";
     return NextResponse.json({
-      url: `${basePath}/uploads/${filename}`,
-      rawPath: `/uploads/${filename}`,
+      url: `${basePath}/api/uploads/${filename}`,
+      rawPath: `/api/uploads/${filename}`,
       mimeType: file.type,
       size: file.size,
     });
