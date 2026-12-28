@@ -46,6 +46,7 @@ const NAV_ITEMS: NavItem[] = [
   { label: "Overview", href: "/dashboard", icon: LayoutDashboard },
   { label: "Bookings", href: "/dashboard/bookings", icon: Briefcase, module: "vendors" },
   { label: "Bills & Payments", href: "/dashboard/bills", icon: Receipt, module: "expenses" },
+  { label: "To-Do List", href: "/dashboard/tasks", icon: CheckSquare, module: "tasks" },
   { label: "Invitation Studio", href: "/dashboard/invitations", icon: Sparkles, module: "invitations" },
   { label: "Events & Functions", href: "/dashboard/events", icon: CalendarDays, module: "events" },
   { label: "Website Content", href: "/dashboard/website", icon: Globe, module: "website" },
