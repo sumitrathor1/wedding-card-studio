@@ -6,14 +6,15 @@ import {
   Copy,
   Download,
   Edit2,
-  Eye,  
+  ExternalLink,
+  Eye,
   Filter,
   IndianRupee,
   Loader2,
+  Maximize2,
   MessageCircle,
   Phone,
   Plus,
-  Receipt,
   Search,
   Sparkles,
   Trash2,
@@ -21,7 +22,6 @@ import {
   Users,
   X,
 } from "lucide-react";
-import Link from "next/link";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { BulkContactModal } from "@/components/bookings/BulkContactModal";
 import { Badge, Button, Input, Textarea } from "@/components/ui/primitives";
@@ -116,6 +116,7 @@ export default function BookingsManagementPage() {
   const [showForm, setShowForm] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [viewingItem, setViewingItem] = useState<BookingRecord | null>(null);
+  const [fullViewImage, setFullViewImage] = useState<string | null>(null);
   const [showBulkModal, setShowBulkModal] = useState(false);
   const [paymentModalItem, setPaymentModalItem] =
     useState<BookingRecord | null>(null);
@@ -1190,11 +1191,6 @@ export default function BookingsManagementPage() {
                           >
                             <IndianRupee className="w-3.5 h-3.5 text-emerald-700" />
                           </Button>
-                          <Link href="/dashboard/bills" title="View Bills">
-                            <Button size="icon" variant="ghost">
-                              <Receipt className="w-3.5 h-3.5 text-[#641E32]" />
-                            </Button>
-                          </Link>
                           <Button
                             size="icon"
                             variant="ghost"
@@ -1469,13 +1465,93 @@ export default function BookingsManagementPage() {
                   Open / Download PDF Attachment
                 </a>
               ) : (
-                <img
-                  src={viewingItem.attachmentUrl}
-                  alt="Attachment"
-                  className="max-h-60 w-full object-contain rounded-xl border border-zinc-200"
-                />
+                <div className="space-y-2">
+                  <button
+                    type="button"
+                    onClick={() => setFullViewImage(viewingItem.attachmentUrl)}
+                    className="group relative block w-full overflow-hidden rounded-xl border border-zinc-200 bg-zinc-50 cursor-zoom-in"
+                    title="Click to open Full View"
+                  >
+                    <img
+                      src={viewingItem.attachmentUrl}
+                      alt="Attachment"
+                      className="max-h-60 w-full object-contain transition group-hover:opacity-95"
+                    />
+                    <span className="absolute bottom-2 right-2 inline-flex items-center gap-1 rounded-lg bg-black/70 px-2.5 py-1 text-[11px] font-medium text-white shadow">
+                      <Maximize2 className="w-3 h-3" /> Full View
+                    </span>
+                  </button>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setFullViewImage(viewingItem.attachmentUrl)}
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-[#D6B879]/50 bg-[#FFF9F0] px-3 py-1.5 text-xs font-semibold text-[#451526]"
+                    >
+                      <Maximize2 className="w-3.5 h-3.5" /> Open Full View
+                    </button>
+                    <a
+                      href={viewingItem.attachmentUrl}
+                      download
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-200 bg-white px-3 py-1.5 text-xs font-semibold text-zinc-700"
+                    >
+                      <Download className="w-3.5 h-3.5" /> Download
+                    </a>
+                  </div>
+                </div>
               )
             )}
+          </div>
+        </div>
+      )}
+
+      {/* Full-Screen Image Lightbox */}
+      {fullViewImage && (
+        <div
+          className="fixed inset-0 z-[60] bg-black/90 backdrop-blur-xs flex flex-col items-center justify-center p-3 sm:p-6"
+          onClick={() => setFullViewImage(null)}
+        >
+          <div
+            className="w-full max-w-5xl flex items-center justify-between gap-2 pb-3 text-white"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <span className="text-xs sm:text-sm font-medium text-white/80 truncate">
+              Attachment Full View
+            </span>
+            <div className="flex items-center gap-2">
+              <a
+                href={fullViewImage}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1.5 rounded-lg bg-white/15 hover:bg-white/25 px-3 py-1.5 text-xs font-semibold text-white"
+              >
+                <ExternalLink className="w-3.5 h-3.5" /> New Tab
+              </a>
+              <a
+                href={fullViewImage}
+                download
+                className="inline-flex items-center gap-1.5 rounded-lg bg-white/15 hover:bg-white/25 px-3 py-1.5 text-xs font-semibold text-white"
+              >
+                <Download className="w-3.5 h-3.5" /> Download
+              </a>
+              <button
+                type="button"
+                onClick={() => setFullViewImage(null)}
+                className="rounded-lg bg-white/15 hover:bg-white/25 p-1.5 text-white"
+                title="Close"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+          </div>
+          <div
+            className="flex-1 w-full max-w-5xl flex items-center justify-center overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <img
+              src={fullViewImage}
+              alt="Full View Attachment"
+              className="max-h-[84dvh] max-w-full rounded-xl object-contain shadow-2xl"
+            />
           </div>
         </div>
       )}
