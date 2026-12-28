@@ -103,6 +103,7 @@ model WeddingEvent {
   vendors           Vendor[]
   expenses          Expense[]
   tasks             WeddingTask[]
+  bills             Bill[]
 
   @@index([eventDate])
 }
@@ -167,30 +168,38 @@ model InvitationPage {
 }
 
 model Vendor {
-  id              String          @id @default(cuid())
-  vendorName      String
-  businessName    String          @default("")
-  phone           String
-  alternatePhone  String          @default("")
-  address         String          @default("")
-  category        String          @default("Other")
-  contactPerson   String          @default("")
-  quotedPrice     Float           @default(0)
-  finalPrice      Float           @default(0)
-  advancePaid     Float           @default(0)
-  bookingDate     String          @default("")
-  serviceDate     String          @default("")
-  contractDetails String          @default("")
-  notes           String          @default("")
-  status          String          @default("Not Contacted")
-  attachmentUrl   String          @default("")
-  eventId         String?
-  event           WeddingEvent?   @relation(fields: [eventId], references: [id], onDelete: SetNull)
-  expenses        Expense[]
-  bills           Bill[]
-  payments        PaymentRecord[]
-  createdAt       DateTime        @default(now())
-  updatedAt       DateTime        @updatedAt
+  id                String          @id @default(cuid())
+  bookingCode       String          @default("")
+  vendorName        String
+  personName        String          @default("")
+  businessName      String          @default("")
+  phone             String
+  alternatePhone    String          @default("")
+  address           String          @default("")
+  venue             String          @default("")
+  category          String          @default("Other")
+  contactPerson     String          @default("")
+  quotedPrice       Float           @default(0)
+  finalPrice        Float           @default(0)
+  advancePaid       Float           @default(0)
+  paymentMethod     String          @default("UPI")
+  paymentStatus     String          @default("Pending")
+  bookingDate       String          @default("")
+  serviceDate       String          @default("")
+  responsiblePerson String          @default("")
+  referenceNo       String          @default("")
+  description       String          @default("")
+  contractDetails   String          @default("")
+  notes             String          @default("")
+  status            String          @default("Not Contacted")
+  attachmentUrl     String          @default("")
+  eventId           String?
+  event             WeddingEvent?   @relation(fields: [eventId], references: [id], onDelete: SetNull)
+  expenses          Expense[]
+  bills             Bill[]
+  payments          PaymentRecord[]
+  createdAt         DateTime        @default(now())
+  updatedAt         DateTime        @updatedAt
 
   @@index([category])
   @@index([status])
@@ -328,14 +337,26 @@ model Bill {
   title         String
   vendorId      String?
   vendorName    String          @default("")
+  vendorPhone   String          @default("")
+  personName    String          @default("")
+  bookingRef    String          @default("")
+  eventId       String?
   billNumber    String          @default("")
   amount        Float
+  taxAmount     Float           @default(0)
+  discount      Float           @default(0)
+  finalAmount   Float           @default(0)
+  amountPaid    Float           @default(0)
   billDate      String
   dueDate       String          @default("")
+  paymentMethod String          @default("UPI")
   paymentStatus String          @default("Pending") // Pending | Partial | Paid
+  description   String          @default("")
   fileUrl       String          @default("")
+  pdfUrl        String          @default("")
   notes         String          @default("")
   vendor        Vendor?         @relation(fields: [vendorId], references: [id], onDelete: SetNull)
+  event         WeddingEvent?   @relation(fields: [eventId], references: [id], onDelete: SetNull)
   payments      PaymentRecord[]
   createdAt     DateTime        @default(now())
 }

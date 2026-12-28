@@ -44,7 +44,8 @@ interface NavItem {
 
 const NAV_ITEMS: NavItem[] = [
   { label: "Overview", href: "/dashboard", icon: LayoutDashboard },
-  { label: "Bookings & Bills", href: "/dashboard/bookings", icon: Receipt, module: "vendors" },
+  { label: "Bookings", href: "/dashboard/bookings", icon: Briefcase, module: "vendors" },
+  { label: "Bills & Payments", href: "/dashboard/bills", icon: Receipt, module: "expenses" },
   { label: "Invitation Studio", href: "/dashboard/invitations", icon: Sparkles, module: "invitations" },
   { label: "Events & Functions", href: "/dashboard/events", icon: CalendarDays, module: "events" },
   { label: "Website Content", href: "/dashboard/website", icon: Globe, module: "website" },

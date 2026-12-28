@@ -440,12 +440,12 @@ export function CanvaInvitationStudio() {
     if (!project || project.pages.length === 0) return;
     const blocks = bulkNamesText.includes("---")
       ? bulkNamesText
-          .split("---")
-          .map((b) => b.trim())
-          .filter(Boolean)
+        .split("---")
+        .map((b) => b.trim())
+        .filter(Boolean)
       : parseManualNames(bulkNamesText)
-          .filter((r) => !r.isEmpty)
-          .map((r) => r.name);
+        .filter((r) => !r.isEmpty)
+        .map((r) => r.name);
 
     if (blocks.length === 0) return;
 
@@ -466,9 +466,9 @@ export function CanvaInvitationStudio() {
         const raw = blocks[i];
         const finalName = bulkTransliterate
           ? raw
-              .split(/\r?\n/)
-              .map((l) => transliterateEnglishToHindi(l))
-              .join("\n")
+            .split(/\r?\n/)
+            .map((l) => transliterateEnglishToHindi(l))
+            .join("\n")
           : raw;
 
         const bytes = await exportCompletePdfWithPdfLib({
@@ -632,8 +632,8 @@ export function CanvaInvitationStudio() {
     zoom === 0
       ? "Fit"
       : zoom === -1
-      ? "Width"
-      : `${Math.round(zoom * 100)}%`;
+        ? "Width"
+        : `${Math.round(zoom * 100)}%`;
 
   const leftTabs: Array<{ id: LeftTab; label: string; icon: typeof Layers }> = [
     { id: "pages", label: "Pages", icon: FileText },
@@ -645,7 +645,7 @@ export function CanvaInvitationStudio() {
   ];
 
   return (
-    <div className="h-[calc(100vh-3.5rem)] flex flex-col overflow-hidden bg-[#eae4dc] -m-4 sm:-m-6">
+    <div className="h-[calc(100dvh-3.5rem)] flex flex-col overflow-hidden bg-[#eae4dc] -m-4 sm:-m-6">
       {/* Hidden File Input for PDF / Image Upload */}
       <input
         ref={fileInputRef}
@@ -834,11 +834,10 @@ export function CanvaInvitationStudio() {
                 setLeftTab(id);
                 saveStudioUiPrefs({ selectedTab: id });
               }}
-              className={`w-13 py-2 rounded-xl flex flex-col items-center gap-1 text-[10px] font-medium cursor-pointer transition-colors ${
-                leftTab === id
-                  ? "bg-[#FFF9F0] text-[#641E32] font-semibold"
-                  : "text-zinc-500 hover:bg-zinc-100"
-              }`}
+              className={`w-13 py-2 rounded-xl flex flex-col items-center gap-1 text-[10px] font-medium cursor-pointer transition-colors ${leftTab === id
+                ? "bg-[#FFF9F0] text-[#641E32] font-semibold"
+                : "text-zinc-500 hover:bg-zinc-100"
+                }`}
             >
               <Icon className="w-4 h-4" />
               <span>{label}</span>
@@ -1016,11 +1015,10 @@ export function CanvaInvitationStudio() {
                     <div
                       key={l.id}
                       onClick={() => setSelectedLayerId(l.id)}
-                      className={`p-2.5 rounded-xl border text-xs flex items-center justify-between cursor-pointer ${
-                        selectedLayerId === l.id
-                          ? "border-[#641E32] bg-[#FFF9F0]"
-                          : "border-zinc-200 bg-white"
-                      }`}
+                      className={`p-2.5 rounded-xl border text-xs flex items-center justify-between cursor-pointer ${selectedLayerId === l.id
+                        ? "border-[#641E32] bg-[#FFF9F0]"
+                        : "border-zinc-200 bg-white"
+                        }`}
                     >
                       <span className="truncate font-medium">
                         {i + 1}. {l.text.split("\n")[0] || "(Empty)"}
@@ -1168,14 +1166,14 @@ export function CanvaInvitationStudio() {
       </div>
 
       {/* MOBILE BOTTOM EDITING TOOLBAR */}
-      <div className="lg:hidden h-15 shrink-0 bg-white border-t border-zinc-200 flex items-center justify-around px-1 z-30">
+      <footer className="lg:hidden shrink-0 bg-white border-t border-zinc-200 px-1 pt-1 pb-[max(0.35rem,env(safe-area-inset-bottom))] flex items-center justify-around gap-0.5 z-30 shadow-[0_-2px_10px_rgba(0,0,0,0.05)]">
         {(
           [
             { id: "properties", label: "Text & Pos", icon: Sliders },
             { id: "pages", label: "Pages", icon: FileText },
             { id: "fonts", label: "Fonts", icon: Sparkles },
-            { id: "uploads", label: "Upload PDF", icon: UploadCloud },
-            { id: "export", label: "Bulk / Save", icon: Download },
+            { id: "uploads", label: "Upload", icon: UploadCloud },
+            { id: "export", label: "Export", icon: Download },
           ] as Array<{ id: Exclude<MobileSheetTab, null>; label: string; icon: typeof Sliders }>
         ).map(({ id, label, icon: Icon }) => (
           <button
@@ -1184,22 +1182,28 @@ export function CanvaInvitationStudio() {
             onClick={() =>
               setMobileSheet((curr) => (curr === id ? null : id))
             }
-            className={`flex flex-col items-center justify-center gap-0.5 py-1.5 px-2.5 rounded-xl text-[11px] font-medium min-w-[60px] ${
+            className={`flex-1 flex flex-col items-center justify-center gap-0.5 py-1.5 px-1 rounded-xl text-[11px] font-medium min-w-0 transition-colors ${
               mobileSheet === id
-                ? "text-[#641E32] bg-[#FFF9F0]"
-                : "text-zinc-600"
+                ? "text-[#641E32] bg-[#FFF9F0] font-semibold"
+                : "text-zinc-600 hover:bg-zinc-50"
             }`}
           >
-            <Icon className="w-4 h-4" />
-            <span>{label}</span>
+            <Icon className="w-4 h-4 shrink-0" />
+            <span className="truncate max-w-full">{label}</span>
           </button>
         ))}
-      </div>
+      </footer>
 
       {/* MOBILE BOTTOM SHEET */}
       {mobileSheet && (
-        <div className="lg:hidden fixed inset-x-0 bottom-15 top-28 z-40 flex flex-col justify-end bg-black/35">
-          <div className="bg-white rounded-t-3xl shadow-2xl max-h-full flex flex-col overflow-hidden border-t border-[#D6B879]/40">
+        <div
+          className="lg:hidden fixed inset-0 z-50 flex flex-col justify-end bg-black/40"
+          onClick={() => setMobileSheet(null)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="bg-white rounded-t-3xl shadow-2xl max-h-[82dvh] flex flex-col overflow-hidden border-t border-[#D6B879]/40 pb-[env(safe-area-inset-bottom)]"
+          >
             <div className="px-4 py-3 border-b border-zinc-100 flex items-center justify-between">
               <span className="text-sm font-semibold text-[#641E32] capitalize">
                 {mobileSheet === "properties"

@@ -3,33 +3,61 @@
 import {
   Camera,
   CheckCircle2,
+  Copy,
+  Download,
   Edit2,
+  Eye,
+  Filter,
+  IndianRupee,
   Loader2,
   MessageCircle,
   Phone,
   Plus,
+  Receipt,
   Search,
   Sparkles,
   Trash2,
   UploadCloud,
+  Users,
   X,
 } from "lucide-react";
+import Link from "next/link";
 import React, { useEffect, useMemo, useRef, useState } from "react";
+import { BulkContactModal } from "@/components/bookings/BulkContactModal";
 import { Badge, Button, Input, Textarea } from "@/components/ui/primitives";
+import { triggerBlobDownload } from "@/lib/bulk/parsers";
 import { extractBillDetailsFromImage } from "@/lib/image/billOcr";
+import {
+  buildTelHref,
+  buildWhatsAppHref,
+  cleanPhoneDigits,
+} from "@/lib/validation/phone";
 
 interface BookingRecord {
   id: string;
+  bookingCode: string;
   vendorName: string;
-  category: string;
+  personName: string;
+  businessName: string;
   phone: string;
-  finalPrice: number;
+  alternatePhone: string;
+  venue: string;
+  category: string;
   quotedPrice: number;
+  finalPrice: number;
   advancePaid: number;
-  bookingDate: string; // Advance date
+  paymentMethod: string;
+  paymentStatus: string;
+  bookingDate: string;
+  serviceDate: string;
+  responsiblePerson: string;
+  referenceNo: string;
+  description: string;
   notes: string;
-  attachmentUrl: string;
   status: string;
+  attachmentUrl: string;
+  eventId: string | null;
+  event?: { id: string; name: string; category: string } | null;
 }
 
 const BOOKING_CATEGORIES = [
@@ -45,43 +73,107 @@ const BOOKING_CATEGORIES = [
   "Other",
 ];
 
+const BOOKING_STATUSES = [
+  "Pending",
+  "Contacted",
+  "Booked",
+  "Confirmed",
+  "Completed",
+  "Cancelled",
+];
+
+const PAYMENT_STATUSES = ["Pending", "Partial", "Paid"];
+const PAYMENT_METHODS = ["UPI", "Cash", "Bank Transfer", "Card", "Cheque"];
+
 const fmt = (n: number) => `₹${Math.round(n).toLocaleString("en-IN")}`;
 
-export default function UnifiedBookingsPage() {
+export default function BookingsManagementPage() {
   const [records, setRecords] = useState<BookingRecord[]>([]);
+  const [events, setEvents] = useState<
+    Array<{ id: string; name: string; category: string }>
+  >([]);
   const [loading, setLoading] = useState(true);
-  const [catFilter, setCatFilter] = useState("All");
-  const [search, setSearch] = useState("");
+
+  // Search (debounced) & Filters
+  const [searchInput, setSearchInput] = useState("");
+  const [debouncedSearch, setDebouncedSearch] = useState("");
+  const [showFilters, setShowFilters] = useState(false);
+  const [filters, setFilters] = useState({
+    status: "All",
+    category: "All",
+    paymentStatus: "All",
+    paymentMethod: "All",
+    responsiblePerson: "",
+    dateFrom: "",
+    dateTo: "",
+  });
+
+  // Modals & Forms
+  const [showForm, setShowForm] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
-  const [previewPhoto, setPreviewPhoto] = useState<string | null>(null);
+  const [viewingItem, setViewingItem] = useState<BookingRecord | null>(null);
+  const [showBulkModal, setShowBulkModal] = useState(false);
+  const [paymentModalItem, setPaymentModalItem] =
+    useState<BookingRecord | null>(null);
+  const [paymentForm, setPaymentForm] = useState({
+    amount: "",
+    paymentDate: new Date().toISOString().slice(0, 10),
+    paymentMethod: "UPI",
+    referenceNo: "",
+    notes: "",
+  });
 
+  // Multi-select
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+
+  // Photo upload + OCR
   const [uploading, setUploading] = useState(false);
-  const [ocrState, setOcrState] = useState<{
-    running: boolean;
-    pct: number;
-    message: string | null;
-  }>({ running: false, pct: 0, message: null });
-
+  const [ocrMsg, setOcrMsg] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [toast, setToast] = useState<string | null>(null);
   const photoInputRef = useRef<HTMLInputElement | null>(null);
 
   const [form, setForm] = useState({
-    category: "Venue & Garden",
     vendorName: "",
+    personName: "",
     phone: "",
-    totalAmount: "",
+    alternatePhone: "",
+    category: "Venue & Garden",
+    eventId: "",
+    bookingDate: new Date().toISOString().slice(0, 10),
+    serviceDate: "",
+    venue: "",
+    finalPrice: "",
     advancePaid: "",
-    advanceDate: new Date().toISOString().slice(0, 10),
+    paymentMethod: "UPI",
+    paymentStatus: "Pending",
+    status: "Booked",
+    responsiblePerson: "",
+    referenceNo: "",
+    description: "",
     notes: "",
     attachmentUrl: "",
   });
 
-  const loadRecords = async () => {
+  const notify = (msg: string) => {
+    setToast(msg);
+    setTimeout(() => setToast(null), 3000);
+  };
+
+  useEffect(() => {
+    const t = setTimeout(() => setDebouncedSearch(searchInput.trim().toLowerCase()), 250);
+    return () => clearTimeout(t);
+  }, [searchInput]);
+
+  const loadData = async () => {
     try {
       const res = await fetch("/api/vendors");
       const data = await res.json();
-      if (res.ok) setRecords(data.vendors || []);
+      if (res.ok) {
+        setRecords(data.vendors || []);
+        setEvents(data.events || []);
+      }
     } finally {
       setLoading(false);
     }
@@ -92,7 +184,9 @@ export default function UnifiedBookingsPage() {
     fetch("/api/vendors")
       .then((r) => r.json().then((d) => ({ ok: r.ok, d })))
       .then(({ ok, d }) => {
-        if (active && ok) setRecords(d.vendors || []);
+        if (!active || !ok) return;
+        setRecords(d.vendors || []);
+        setEvents(d.events || []);
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -102,566 +196,1235 @@ export default function UnifiedBookingsPage() {
     };
   }, []);
 
-  const handlePhotoUploadAndOcr = async (file: File) => {
-    setError(null);
-    setUploading(true);
-    setOcrState({ running: true, pct: 0, message: "Uploading & reading photo..." });
+  // Live Summary Metrics from DB records
+  const summary = useMemo(() => {
+    const totalAmount = records.reduce(
+      (s, r) => s + (r.finalPrice || r.quotedPrice || 0),
+      0
+    );
+    const advanceReceived = records.reduce((s, r) => s + (r.advancePaid || 0), 0);
+    return {
+      total: records.length,
+      confirmed: records.filter(
+        (r) => r.status === "Confirmed" || r.status === "Booked"
+      ).length,
+      pending: records.filter(
+        (r) => r.status === "Pending" || r.status === "Contacted" || r.status === "Not Contacted"
+      ).length,
+      completed: records.filter((r) => r.status === "Completed").length,
+      cancelled: records.filter((r) => r.status === "Cancelled").length,
+      totalAmount,
+      advanceReceived,
+      remainingAmount: Math.max(0, totalAmount - advanceReceived),
+    };
+  }, [records]);
 
-    try {
-      // 1. Upload photo to server
-      const fd = new FormData();
-      fd.append("file", file);
-      const upRes = await fetch("/api/upload", { method: "POST", body: fd });
-      const upData = await upRes.json();
-      if (!upRes.ok) {
-        setError(upData.error || "Could not upload photo.");
-      } else if (upData.url) {
-        setForm((prev) => ({ ...prev, attachmentUrl: upData.url }));
+  const existingPhones = useMemo(
+    () => new Set(records.map((r) => cleanPhoneDigits(r.phone)).filter(Boolean)),
+    [records]
+  );
+
+  const filtered = useMemo(() => {
+    return records.filter((r) => {
+      if (filters.status !== "All" && r.status !== filters.status) return false;
+      if (filters.category !== "All" && r.category !== filters.category)
+        return false;
+      if (
+        filters.paymentStatus !== "All" &&
+        r.paymentStatus !== filters.paymentStatus
+      )
+        return false;
+      if (
+        filters.paymentMethod !== "All" &&
+        r.paymentMethod !== filters.paymentMethod
+      )
+        return false;
+      if (
+        filters.responsiblePerson.trim() &&
+        !r.responsiblePerson
+          .toLowerCase()
+          .includes(filters.responsiblePerson.trim().toLowerCase())
+      )
+        return false;
+      if (filters.dateFrom && r.bookingDate && r.bookingDate < filters.dateFrom)
+        return false;
+      if (filters.dateTo && r.bookingDate && r.bookingDate > filters.dateTo)
+        return false;
+
+      if (debouncedSearch) {
+        const hay = [
+          r.bookingCode,
+          r.vendorName,
+          r.personName,
+          r.phone,
+          r.alternatePhone,
+          r.venue,
+          r.referenceNo,
+          r.category,
+          r.event?.name || "",
+          r.notes,
+        ]
+          .join(" ")
+          .toLowerCase();
+        if (!hay.includes(debouncedSearch)) return false;
       }
-      setUploading(false);
+      return true;
+    });
+  }, [records, filters, debouncedSearch]);
 
-      // 2. Run browser OCR if it's an image
-      if (file.type.startsWith("image/")) {
-        const extracted = await extractBillDetailsFromImage(file, (pct) => {
-          setOcrState({
-            running: true,
-            pct,
-            message: `Reading details from photo (${pct}%)...`,
-          });
-        });
+  const activeFilterCount =
+    (filters.status !== "All" ? 1 : 0) +
+    (filters.category !== "All" ? 1 : 0) +
+    (filters.paymentStatus !== "All" ? 1 : 0) +
+    (filters.paymentMethod !== "All" ? 1 : 0) +
+    (filters.responsiblePerson.trim() ? 1 : 0) +
+    (filters.dateFrom || filters.dateTo ? 1 : 0);
 
-        setForm((prev) => ({
-          ...prev,
-          vendorName: prev.vendorName || extracted.title,
-          phone: prev.phone || extracted.phone,
-          totalAmount:
-            prev.totalAmount ||
-            (extracted.totalAmount ? String(extracted.totalAmount) : ""),
-          advancePaid:
-            prev.advancePaid ||
-            (extracted.advancePaid ? String(extracted.advancePaid) : ""),
-          advanceDate: extracted.advanceDate || prev.advanceDate,
-          notes: prev.notes || extracted.details,
-        }));
-
-        setOcrState({
-          running: false,
-          pct: 100,
-          message:
-            "Photo uploaded & details auto-filled! Please verify or edit manually if needed.",
-        });
-      } else {
-        setOcrState({
-          running: false,
-          pct: 100,
-          message: "File uploaded! Enter details manually below.",
-        });
-      }
-    } catch {
-      setUploading(false);
-      setOcrState({
-        running: false,
-        pct: 0,
-        message: "Photo uploaded. Auto-read could not extract text — please enter details manually.",
-      });
-    }
+  const clearFilters = () => {
+    setSearchInput("");
+    setFilters({
+      status: "All",
+      category: "All",
+      paymentStatus: "All",
+      paymentMethod: "All",
+      responsiblePerson: "",
+      dateFrom: "",
+      dateTo: "",
+    });
   };
 
   const resetForm = () => {
     setEditingId(null);
-    setOcrState({ running: false, pct: 0, message: null });
+    setOcrMsg(null);
+    setError(null);
     setForm({
-      category: "Venue & Garden",
       vendorName: "",
+      personName: "",
       phone: "",
-      totalAmount: "",
+      alternatePhone: "",
+      category: "Venue & Garden",
+      eventId: "",
+      bookingDate: new Date().toISOString().slice(0, 10),
+      serviceDate: "",
+      venue: "",
+      finalPrice: "",
       advancePaid: "",
-      advanceDate: new Date().toISOString().slice(0, 10),
+      paymentMethod: "UPI",
+      paymentStatus: "Pending",
+      status: "Booked",
+      responsiblePerson: "",
+      referenceNo: "",
+      description: "",
       notes: "",
       attachmentUrl: "",
     });
   };
 
-  const handleSave = async (e: React.FormEvent) => {
+  const handlePhotoUploadAndOcr = async (file: File) => {
+    setUploading(true);
+    setOcrMsg("Uploading & reading photo...");
+    try {
+      const fd = new FormData();
+      fd.append("file", file);
+      const upRes = await fetch("/api/upload", { method: "POST", body: fd });
+      const upData = await upRes.json();
+      if (upRes.ok && upData.url) {
+        setForm((p) => ({ ...p, attachmentUrl: upData.url }));
+      }
+      setUploading(false);
+
+      if (file.type.startsWith("image/")) {
+        const extracted = await extractBillDetailsFromImage(file);
+        setForm((p) => ({
+          ...p,
+          vendorName: p.vendorName || extracted.title,
+          personName: p.personName || extracted.title,
+          phone: p.phone || extracted.phone,
+          finalPrice:
+            p.finalPrice ||
+            (extracted.totalAmount ? String(extracted.totalAmount) : ""),
+          advancePaid:
+            p.advancePaid ||
+            (extracted.advancePaid ? String(extracted.advancePaid) : ""),
+          bookingDate: extracted.advanceDate || p.bookingDate,
+          notes: p.notes || extracted.details,
+        }));
+        setOcrMsg("Photo uploaded & details extracted! Review or edit below.");
+      } else {
+        setOcrMsg("Attachment uploaded.");
+      }
+    } catch {
+      setUploading(false);
+      setOcrMsg("Uploaded. Enter details manually below.");
+    }
+  };
+
+  const handleSaveBooking = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
+    const total = Math.max(0, Number(form.finalPrice) || 0);
+    const adv = Math.max(0, Number(form.advancePaid) || 0);
+    if (adv > total && total > 0) {
+      setError("Advance paid cannot be greater than Total Amount.");
+      return;
+    }
+
     setSaving(true);
     try {
-      const total = Number(form.totalAmount) || 0;
-      const adv = Number(form.advancePaid) || 0;
-      const status =
-        total > 0 && adv >= total
-          ? "Paid"
-          : adv > 0
-          ? "Booked"
-          : "Planned";
-
-      const payload = {
-        id: editingId ?? undefined,
-        vendorName: form.vendorName.trim(),
-        category: form.category,
-        phone: form.phone.trim() || "N/A",
-        finalPrice: total,
-        quotedPrice: total,
-        advancePaid: adv,
-        bookingDate: form.advanceDate,
-        notes: form.notes.trim(),
-        attachmentUrl: form.attachmentUrl,
-        status,
-      };
-
       const res = await fetch("/api/vendors", {
         method: editingId ? "PATCH" : "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
+        body: JSON.stringify({
+          id: editingId ?? undefined,
+          ...form,
+          finalPrice: total,
+          quotedPrice: total,
+          advancePaid: adv,
+          eventId: form.eventId || null,
+        }),
       });
       const data = await res.json();
       if (!res.ok) {
-        setError(data.error || "Failed to save booking.");
+        setError(data.error || "Could not save booking.");
         return;
       }
+      setShowForm(false);
       resetForm();
-      loadRecords();
+      notify(editingId ? "Booking updated." : "Booking created.");
+      loadData();
     } finally {
       setSaving(false);
     }
   };
 
-  const filtered = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    return records.filter((r) => {
-      if (catFilter !== "All" && r.category !== catFilter) return false;
-      if (q) {
-        return (
-          r.vendorName.toLowerCase().includes(q) ||
-          r.phone.toLowerCase().includes(q) ||
-          r.notes.toLowerCase().includes(q) ||
-          r.category.toLowerCase().includes(q)
-        );
-      }
-      return true;
-    });
-  }, [records, catFilter, search]);
+  const handleRecordPayment = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!paymentModalItem) return;
+    const amt = Number(paymentForm.amount) || 0;
+    if (amt <= 0) return;
 
-  const totals = useMemo(() => {
-    const total = records.reduce(
-      (s, r) => s + (r.finalPrice || r.quotedPrice || 0),
-      0
+    const res = await fetch("/api/finance", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        kind: "payment",
+        vendorId: paymentModalItem.id,
+        title: `Booking Payment — ${paymentModalItem.vendorName}`,
+        amount: amt,
+        paymentDate: paymentForm.paymentDate,
+        paymentMethod: paymentForm.paymentMethod,
+        referenceNo: paymentForm.referenceNo,
+        notes: paymentForm.notes,
+      }),
+    });
+    if (res.ok) {
+      setPaymentModalItem(null);
+      setPaymentForm({
+        amount: "",
+        paymentDate: new Date().toISOString().slice(0, 10),
+        paymentMethod: "UPI",
+        referenceNo: "",
+        notes: "",
+      });
+      notify(`Recorded payment of ${fmt(amt)}`);
+      loadData();
+    }
+  };
+
+  const handleExportCsv = () => {
+    const header = [
+      "Booking ID",
+      "Person",
+      "Phone",
+      "Title",
+      "Category",
+      "Booking Date",
+      "Total",
+      "Advance",
+      "Remaining",
+      "Payment Status",
+      "Status",
+    ];
+    const rows = filtered.map((r) => {
+      const total = r.finalPrice || r.quotedPrice || 0;
+      const rem = Math.max(0, total - (r.advancePaid || 0));
+      return [
+        r.bookingCode || r.id.slice(-6),
+        r.personName || r.vendorName,
+        r.phone,
+        r.vendorName,
+        r.category,
+        r.bookingDate,
+        String(total),
+        String(r.advancePaid || 0),
+        String(rem),
+        r.paymentStatus,
+        r.status,
+      ]
+        .map((v) => `"${String(v).replace(/"/g, '""')}"`)
+        .join(",");
+    });
+    triggerBlobDownload(
+      new Blob(["\uFEFF" + [header.join(","), ...rows].join("\n")], {
+        type: "text/csv;charset=utf-8;",
+      }),
+      "mohit-divya-bookings.csv"
     );
-    const advance = records.reduce((s, r) => s + (r.advancePaid || 0), 0);
-    return { total, advance, remaining: Math.max(0, total - advance) };
-  }, [records]);
+  };
 
   const formRemaining = Math.max(
     0,
-    (Number(form.totalAmount) || 0) - (Number(form.advancePaid) || 0)
+    (Number(form.finalPrice) || 0) - (Number(form.advancePaid) || 0)
   );
 
   return (
-    <div className="space-y-6">
-      {/* Header & Summary */}
+    <div className="space-y-5">
+      {toast && (
+        <div className="fixed bottom-4 right-4 z-50 px-4 py-2.5 rounded-xl bg-emerald-700 text-white text-xs font-medium shadow-lg">
+          {toast}
+        </div>
+      )}
+
+      {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="font-luxury text-2xl font-semibold text-[#641E32]">
-            Wedding Bookings, Bills &amp; Expenses
+            Booking &amp; Contact Management
           </h1>
           <p className="text-xs text-[#292020]/70">
-            One simple page for Barat, DJ, Decoration, Venue, Catering,
-            Photography, Travel &amp; Shopping
+            Track wedding bookings, bulk contacts, advance payments &amp; quick
+            Call / WhatsApp actions
           </p>
+        </div>
+
+        <div className="flex flex-wrap gap-2">
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => setShowBulkModal(true)}
+          >
+            <Users className="w-3.5 h-3.5" />
+            Bulk Add Contacts
+          </Button>
+          <Button variant="outline" size="sm" onClick={handleExportCsv}>
+            <Download className="w-3.5 h-3.5" />
+            Export CSV
+          </Button>
+          <Button
+            variant="primary"
+            size="sm"
+            onClick={() => {
+              resetForm();
+              setShowForm((s) => !s);
+            }}
+          >
+            <Plus className="w-3.5 h-3.5" />
+            Add Booking
+          </Button>
         </div>
       </div>
 
-      <div className="grid grid-cols-3 gap-3">
-        <div className="rounded-2xl bg-white border border-[#D6B879]/35 p-4">
-          <p className="text-[11px] text-zinc-500">Total Amount</p>
-          <p className="text-base sm:text-lg font-semibold text-[#292020] mt-0.5">
-            {fmt(totals.total)}
-          </p>
-        </div>
-        <div className="rounded-2xl bg-white border border-[#D6B879]/35 p-4">
-          <p className="text-[11px] text-zinc-500">Advance Paid</p>
-          <p className="text-base sm:text-lg font-semibold text-emerald-700 mt-0.5">
-            {fmt(totals.advance)}
-          </p>
-        </div>
-        <div className="rounded-2xl bg-white border border-[#D6B879]/35 p-4">
-          <p className="text-[11px] text-zinc-500">Remaining Balance</p>
-          <p className="text-base sm:text-lg font-semibold text-rose-700 mt-0.5">
-            {fmt(totals.remaining)}
-          </p>
-        </div>
+      {/* 2.1 Live Summary Cards */}
+      <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2.5">
+        {[
+          { label: "Total Bookings", val: summary.total, cls: "text-[#292020]" },
+          { label: "Confirmed", val: summary.confirmed, cls: "text-emerald-700" },
+          { label: "Pending", val: summary.pending, cls: "text-amber-700" },
+          { label: "Completed", val: summary.completed, cls: "text-blue-700" },
+          { label: "Cancelled", val: summary.cancelled, cls: "text-red-700" },
+          {
+            label: "Total Amount",
+            val: fmt(summary.totalAmount),
+            cls: "text-[#292020]",
+          },
+          {
+            label: "Advance Received",
+            val: fmt(summary.advanceReceived),
+            cls: "text-emerald-700",
+          },
+          {
+            label: "Remaining",
+            val: fmt(summary.remainingAmount),
+            cls: "text-rose-700",
+          },
+        ].map((c) => (
+          <div
+            key={c.label}
+            className="rounded-xl bg-white border border-[#D6B879]/35 p-3 shadow-2xs"
+          >
+            <p className="text-[10px] text-zinc-500 truncate">{c.label}</p>
+            <p className={`text-sm font-semibold mt-0.5 truncate ${c.cls}`}>
+              {c.val}
+            </p>
+          </div>
+        ))}
       </div>
 
-      {/* Add / Upload Photo Form */}
-      <form
-        onSubmit={handleSave}
-        className="rounded-2xl bg-white border border-[#D6B879]/40 p-5 space-y-4 shadow-xs"
-      >
-        <div className="flex items-center justify-between">
-          <h2 className="text-sm font-semibold text-[#641E32] flex items-center gap-2">
-            <Camera className="w-4 h-4" />
-            {editingId ? "Edit Booking / Bill" : "Add Booking or Upload Bill Photo"}
-          </h2>
-          {editingId && (
-            <Button type="button" size="sm" variant="ghost" onClick={resetForm}>
-              Cancel Edit
-            </Button>
-          )}
-        </div>
-
-        {/* Photo Upload Zone with Auto-OCR */}
-        <input
-          ref={photoInputRef}
-          type="file"
-          accept="image/png,image/jpeg,image/webp,application/pdf"
-          className="hidden"
-          onChange={(e) => {
-            const f = e.target.files?.[0];
-            if (f) handlePhotoUploadAndOcr(f);
-            e.target.value = "";
-          }}
-        />
-        <div
-          onClick={() => photoInputRef.current?.click()}
-          className="rounded-xl border-2 border-dashed border-[#D6B879] bg-[#FFF9F0] hover:bg-[#F5EDE2]/60 p-4 flex flex-col sm:flex-row items-center justify-between gap-3 cursor-pointer transition-colors"
+      {/* 2.5 Add / Edit Booking Form */}
+      {showForm && (
+        <form
+          onSubmit={handleSaveBooking}
+          className="rounded-2xl bg-white border border-[#D6B879]/40 p-5 space-y-4 shadow-sm"
         >
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-[#641E32] text-[#D6B879] flex items-center justify-center shrink-0">
-              {uploading || ocrState.running ? (
-                <Loader2 className="w-5 h-5 animate-spin" />
-              ) : (
-                <UploadCloud className="w-5 h-5" />
-              )}
-            </div>
-            <div>
-              <p className="text-xs sm:text-sm font-semibold text-[#641E32]">
-                Upload Bill / Receipt / Visiting Card Photo
-              </p>
-              <p className="text-[11px] text-[#292020]/70">
-                Auto-reads phone, amount, advance &amp; details from photo (or
-                edit manually below)
-              </p>
-            </div>
+          <div className="flex items-center justify-between">
+            <h2 className="text-sm font-semibold text-[#641E32]">
+              {editingId ? "Edit Booking" : "New Booking Entry"}
+            </h2>
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              onClick={() => {
+                setShowForm(false);
+                resetForm();
+              }}
+            >
+              Close
+            </Button>
           </div>
 
-          {form.attachmentUrl && (
-            <div className="flex items-center gap-2 shrink-0">
-              <img
-                src={form.attachmentUrl}
-                alt="Uploaded bill"
-                className="w-12 h-12 rounded-lg object-cover border border-zinc-200"
-              />
-              <Badge variant="emerald">Photo Attached</Badge>
+          {/* Photo Upload + OCR */}
+          <input
+            ref={photoInputRef}
+            type="file"
+            accept="image/*,application/pdf"
+            className="hidden"
+            onChange={(e) => {
+              const f = e.target.files?.[0];
+              if (f) handlePhotoUploadAndOcr(f);
+              e.target.value = "";
+            }}
+          />
+          <div
+            onClick={() => photoInputRef.current?.click()}
+            className="rounded-xl border-2 border-dashed border-[#D6B879] bg-[#FFF9F0] p-3.5 flex items-center justify-between gap-3 cursor-pointer"
+          >
+            <div className="flex items-center gap-2.5">
+              {uploading ? (
+                <Loader2 className="w-5 h-5 animate-spin text-[#641E32]" />
+              ) : (
+                <Camera className="w-5 h-5 text-[#641E32]" />
+              )}
+              <div>
+                <p className="text-xs font-semibold text-[#641E32]">
+                  Upload Bill / Visiting Card Photo (Auto-Reads Details)
+                </p>
+                <p className="text-[11px] text-zinc-500">
+                  Supports PNG, JPG, WEBP, PDF
+                </p>
+              </div>
+            </div>
+            {form.attachmentUrl && (
+              <Badge variant="emerald">Attachment Ready</Badge>
+            )}
+          </div>
+
+          {ocrMsg && (
+            <p className="text-xs text-emerald-700 flex items-center gap-1.5">
+              <Sparkles className="w-3.5 h-3.5" />
+              {ocrMsg}
+            </p>
+          )}
+          {error && (
+            <div className="p-2.5 rounded-lg bg-red-50 border border-red-200 text-xs text-red-700">
+              {error}
             </div>
           )}
-        </div>
 
-        {ocrState.message && (
-          <div className="p-2.5 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-800 flex items-center gap-2">
-            {ocrState.running ? (
-              <Sparkles className="w-4 h-4 shrink-0 animate-pulse" />
-            ) : (
-              <CheckCircle2 className="w-4 h-4 shrink-0" />
-            )}
-            <span>{ocrState.message}</span>
-          </div>
-        )}
-
-        {error && (
-          <div className="p-2.5 rounded-xl bg-red-50 border border-red-200 text-xs text-red-700">
-            {error}
-          </div>
-        )}
-
-        {/* Fields */}
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-          <div>
-            <label className="text-[11px] font-semibold text-zinc-600 block mb-1">
-              Category
-            </label>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <Input
+              required
+              placeholder="Booking Title / Vendor Name *"
+              value={form.vendorName}
+              onChange={(e) => setForm({ ...form, vendorName: e.target.value })}
+            />
+            <Input
+              placeholder="Person / Customer Name"
+              value={form.personName}
+              onChange={(e) => setForm({ ...form, personName: e.target.value })}
+            />
+            <Input
+              required
+              placeholder="Primary Phone Number *"
+              value={form.phone}
+              onChange={(e) => setForm({ ...form, phone: e.target.value })}
+            />
+            <Input
+              placeholder="Alternate Phone Number"
+              value={form.alternatePhone}
+              onChange={(e) =>
+                setForm({ ...form, alternatePhone: e.target.value })
+              }
+            />
             <select
               value={form.category}
               onChange={(e) => setForm({ ...form, category: e.target.value })}
-              className="h-9 w-full rounded-lg border border-zinc-200 px-2.5 text-sm bg-white"
+              className="h-9 rounded-lg border border-zinc-200 px-2.5 text-sm bg-white"
             >
               {BOOKING_CATEGORIES.map((c) => (
                 <option key={c}>{c}</option>
               ))}
             </select>
-          </div>
-          <div>
-            <label className="text-[11px] font-semibold text-zinc-600 block mb-1">
-              Vendor / Work Name *
-            </label>
+            <select
+              value={form.eventId}
+              onChange={(e) => setForm({ ...form, eventId: e.target.value })}
+              className="h-9 rounded-lg border border-zinc-200 px-2.5 text-sm bg-white"
+            >
+              <option value="">Link Event (Optional)</option>
+              {events.map((ev) => (
+                <option key={ev.id} value={ev.id}>
+                  {ev.name}
+                </option>
+              ))}
+            </select>
+            <div>
+              <label className="text-[10px] text-zinc-500 block">
+                Booking Date
+              </label>
+              <Input
+                type="date"
+                value={form.bookingDate}
+                onChange={(e) =>
+                  setForm({ ...form, bookingDate: e.target.value })
+                }
+              />
+            </div>
+            <div>
+              <label className="text-[10px] text-zinc-500 block">
+                Event / Service Date
+              </label>
+              <Input
+                type="date"
+                value={form.serviceDate}
+                onChange={(e) =>
+                  setForm({ ...form, serviceDate: e.target.value })
+                }
+              />
+            </div>
             <Input
-              required
-              placeholder="e.g. Royal Marriage Garden / DJ"
-              value={form.vendorName}
-              onChange={(e) =>
-                setForm({ ...form, vendorName: e.target.value })
-              }
+              placeholder="Venue / Location"
+              value={form.venue}
+              onChange={(e) => setForm({ ...form, venue: e.target.value })}
             />
-          </div>
-          <div>
-            <label className="text-[11px] font-semibold text-zinc-600 block mb-1">
-              Phone Number
-            </label>
-            <Input
-              placeholder="10-digit mobile number"
-              value={form.phone}
-              onChange={(e) => setForm({ ...form, phone: e.target.value })}
-            />
-          </div>
-          <div>
-            <label className="text-[11px] font-semibold text-zinc-600 block mb-1">
-              Total Amount (₹)
-            </label>
             <Input
               type="number"
-              placeholder="0"
-              value={form.totalAmount}
-              onChange={(e) =>
-                setForm({ ...form, totalAmount: e.target.value })
-              }
+              min={0}
+              placeholder="Total Amount (₹)"
+              value={form.finalPrice}
+              onChange={(e) => setForm({ ...form, finalPrice: e.target.value })}
             />
-          </div>
-          <div>
-            <label className="text-[11px] font-semibold text-zinc-600 block mb-1">
-              Advance Paid (₹)
-            </label>
             <Input
               type="number"
-              placeholder="0"
+              min={0}
+              placeholder="Advance Paid (₹)"
               value={form.advancePaid}
               onChange={(e) =>
                 setForm({ ...form, advancePaid: e.target.value })
               }
             />
-          </div>
-          <div>
-            <label className="text-[11px] font-semibold text-zinc-600 block mb-1">
-              Advance Paid Date (Kab diya)
-            </label>
-            <Input
-              type="date"
-              value={form.advanceDate}
+            <select
+              value={form.paymentMethod}
               onChange={(e) =>
-                setForm({ ...form, advanceDate: e.target.value })
+                setForm({ ...form, paymentMethod: e.target.value })
+              }
+              className="h-9 rounded-lg border border-zinc-200 px-2.5 text-sm bg-white"
+            >
+              {PAYMENT_METHODS.map((m) => (
+                <option key={m}>{m}</option>
+              ))}
+            </select>
+            <select
+              value={form.status}
+              onChange={(e) => setForm({ ...form, status: e.target.value })}
+              className="h-9 rounded-lg border border-zinc-200 px-2.5 text-sm bg-white"
+            >
+              {BOOKING_STATUSES.map((s) => (
+                <option key={s}>{s}</option>
+              ))}
+            </select>
+            <Input
+              placeholder="Responsible Person"
+              value={form.responsiblePerson}
+              onChange={(e) =>
+                setForm({ ...form, responsiblePerson: e.target.value })
+              }
+            />
+            <Input
+              placeholder="Reference Number"
+              value={form.referenceNo}
+              onChange={(e) =>
+                setForm({ ...form, referenceNo: e.target.value })
               }
             />
           </div>
-        </div>
 
-        <div>
-          <div className="flex items-center justify-between mb-1">
-            <label className="text-[11px] font-semibold text-zinc-600">
-              Details / Notes
-            </label>
-            <span className="text-[11px] font-semibold text-[#641E32]">
-              Remaining Balance: {fmt(formRemaining)}
-            </span>
+          <div className="flex items-center justify-between text-xs font-semibold text-[#641E32]">
+            <span>Description &amp; Notes</span>
+            <span>Auto-Calculated Remaining: {fmt(formRemaining)}</span>
           </div>
           <Textarea
-            rows={3}
-            placeholder="Write details, items, venue/barat notes, or edit extracted photo text..."
+            rows={2}
+            placeholder="Details, contract terms, or notes..."
             value={form.notes}
             onChange={(e) => setForm({ ...form, notes: e.target.value })}
           />
+
+          <Button type="submit" variant="primary" disabled={saving}>
+            {saving
+              ? "Saving..."
+              : editingId
+              ? "Update Booking"
+              : "Save Booking"}
+          </Button>
+        </form>
+      )}
+
+      {/* 2.2 Global Search & 2.3 Advanced Filters */}
+      <div className="rounded-2xl bg-white border border-[#D6B879]/35 p-4 space-y-3">
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="relative flex-1 min-w-[220px]">
+            <Search className="w-4 h-4 text-zinc-400 absolute left-3 top-1/2 -translate-y-1/2" />
+            <Input
+              value={searchInput}
+              onChange={(e) => setSearchInput(e.target.value)}
+              placeholder="Search name, phone, booking ID, venue, reference..."
+              className="pl-9"
+            />
+          </div>
+          <Button
+            variant={showFilters ? "secondary" : "outline"}
+            size="sm"
+            onClick={() => setShowFilters((s) => !s)}
+          >
+            <Filter className="w-3.5 h-3.5" />
+            Filters {activeFilterCount > 0 ? `(${activeFilterCount})` : ""}
+          </Button>
+          {(activeFilterCount > 0 || searchInput) && (
+            <Button variant="ghost" size="sm" onClick={clearFilters}>
+              Clear All
+            </Button>
+          )}
+          <span className="text-xs text-zinc-500 ml-auto">
+            {filtered.length} result(s)
+          </span>
         </div>
 
-        <Button type="submit" variant="primary" disabled={saving}>
-          <Plus className="w-4 h-4" />
-          {saving
-            ? "Saving..."
-            : editingId
-            ? "Update Entry"
-            : "Save Booking & Bill"}
-        </Button>
-      </form>
-
-      {/* Filter & Search */}
-      <div className="space-y-2.5">
-        <div className="flex flex-wrap gap-1.5">
-          {["All", ...BOOKING_CATEGORIES].map((cat) => (
-            <button
-              key={cat}
-              type="button"
-              onClick={() => setCatFilter(cat)}
-              className={`px-3 py-1 rounded-full text-xs font-medium border cursor-pointer transition-colors ${
-                catFilter === cat
-                  ? "bg-[#641E32] text-white border-[#641E32]"
-                  : "bg-white text-zinc-700 border-zinc-200 hover:bg-[#F5EDE2]"
-              }`}
+        {showFilters && (
+          <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2 pt-2 border-t border-zinc-100">
+            <select
+              value={filters.status}
+              onChange={(e) =>
+                setFilters({ ...filters, status: e.target.value })
+              }
+              className="h-8 rounded-lg border border-zinc-200 px-2 text-xs bg-white"
             >
-              {cat}
-            </button>
-          ))}
-        </div>
-
-        <div className="relative max-w-md">
-          <Search className="w-4 h-4 text-zinc-400 absolute left-3 top-1/2 -translate-y-1/2" />
-          <Input
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search vendor, phone, or details..."
-            className="pl-9"
-          />
-        </div>
+              <option value="All">All Statuses</option>
+              {BOOKING_STATUSES.map((s) => (
+                <option key={s}>{s}</option>
+              ))}
+            </select>
+            <select
+              value={filters.category}
+              onChange={(e) =>
+                setFilters({ ...filters, category: e.target.value })
+              }
+              className="h-8 rounded-lg border border-zinc-200 px-2 text-xs bg-white"
+            >
+              <option value="All">All Categories</option>
+              {BOOKING_CATEGORIES.map((c) => (
+                <option key={c}>{c}</option>
+              ))}
+            </select>
+            <select
+              value={filters.paymentStatus}
+              onChange={(e) =>
+                setFilters({ ...filters, paymentStatus: e.target.value })
+              }
+              className="h-8 rounded-lg border border-zinc-200 px-2 text-xs bg-white"
+            >
+              <option value="All">Payment Status</option>
+              {PAYMENT_STATUSES.map((s) => (
+                <option key={s}>{s}</option>
+              ))}
+            </select>
+            <select
+              value={filters.paymentMethod}
+              onChange={(e) =>
+                setFilters({ ...filters, paymentMethod: e.target.value })
+              }
+              className="h-8 rounded-lg border border-zinc-200 px-2 text-xs bg-white"
+            >
+              <option value="All">Payment Method</option>
+              {PAYMENT_METHODS.map((m) => (
+                <option key={m}>{m}</option>
+              ))}
+            </select>
+            <Input
+              placeholder="Responsible Person"
+              value={filters.responsiblePerson}
+              onChange={(e) =>
+                setFilters({ ...filters, responsiblePerson: e.target.value })
+              }
+              className="h-8 text-xs"
+            />
+            <Input
+              type="date"
+              value={filters.dateFrom}
+              onChange={(e) =>
+                setFilters({ ...filters, dateFrom: e.target.value })
+              }
+              className="h-8 text-xs"
+            />
+            <Input
+              type="date"
+              value={filters.dateTo}
+              onChange={(e) =>
+                setFilters({ ...filters, dateTo: e.target.value })
+              }
+              className="h-8 text-xs"
+            />
+          </div>
+        )}
       </div>
 
-      {/* Saved Bookings List */}
-      {loading ? (
-        <p className="text-xs text-zinc-500">Loading entries...</p>
-      ) : filtered.length === 0 ? (
-        <div className="rounded-2xl bg-white border border-dashed border-[#D6B879] p-10 text-center text-xs text-zinc-500">
-          No bookings or bills added yet. Upload a photo or fill the form above.
-        </div>
-      ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          {filtered.map((item) => {
-            const total = item.finalPrice || item.quotedPrice || 0;
-            const remaining = Math.max(0, total - (item.advancePaid || 0));
-            return (
-              <div
-                key={item.id}
-                className="rounded-2xl bg-white border border-[#D6B879]/35 p-4 flex gap-3.5 shadow-2xs"
-              >
-                {item.attachmentUrl && (
-                  <button
-                    type="button"
-                    onClick={() => setPreviewPhoto(item.attachmentUrl)}
-                    className="w-20 h-24 rounded-xl overflow-hidden bg-zinc-100 border border-zinc-200 shrink-0 cursor-pointer"
-                    title="Click to view full photo"
-                  >
-                    <img
-                      src={item.attachmentUrl}
-                      alt={item.vendorName}
-                      className="w-full h-full object-cover"
-                    />
-                  </button>
-                )}
-
-                <div className="flex-1 min-w-0 space-y-2">
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="min-w-0">
-                      <Badge variant="rose">{item.category}</Badge>
-                      <h3 className="text-sm font-semibold text-[#292020] truncate mt-1">
-                        {item.vendorName}
-                      </h3>
-                    </div>
-                    <div className="flex gap-1 shrink-0">
-                      <Button
-                        size="icon"
-                        variant="ghost"
-                        onClick={() => {
-                          setEditingId(item.id);
-                          setForm({
-                            category: item.category,
-                            vendorName: item.vendorName,
-                            phone: item.phone === "N/A" ? "" : item.phone,
-                            totalAmount: total ? String(total) : "",
-                            advancePaid: item.advancePaid
-                              ? String(item.advancePaid)
-                              : "",
-                            advanceDate: item.bookingDate || "",
-                            notes: item.notes || "",
-                            attachmentUrl: item.attachmentUrl || "",
-                          });
-                          window.scrollTo({ top: 0, behavior: "smooth" });
-                        }}
-                      >
-                        <Edit2 className="w-3.5 h-3.5" />
-                      </Button>
-                      <Button
-                        size="icon"
-                        variant="ghost"
-                        onClick={async () => {
-                          if (!window.confirm(`Delete ${item.vendorName}?`))
-                            return;
-                          await fetch(`/api/vendors?id=${item.id}`, {
-                            method: "DELETE",
-                          });
-                          loadRecords();
-                        }}
-                      >
-                        <Trash2 className="w-3.5 h-3.5 text-red-600" />
-                      </Button>
-                    </div>
-                  </div>
-
-                  {item.phone && item.phone !== "N/A" && (
-                    <div className="flex items-center gap-3 text-xs">
-                      <a
-                        href={`tel:+91${item.phone}`}
-                        className="inline-flex items-center gap-1 text-[#641E32] font-medium hover:underline"
-                      >
-                        <Phone className="w-3 h-3" />
-                        {item.phone}
-                      </a>
-                      <a
-                        href={`https://wa.me/91${item.phone}`}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1 text-emerald-700 hover:underline"
-                      >
-                        <MessageCircle className="w-3 h-3" />
-                        WhatsApp
-                      </a>
-                    </div>
-                  )}
-
-                  {item.notes && (
-                    <p className="text-xs text-zinc-600 line-clamp-2">
-                      {item.notes}
-                    </p>
-                  )}
-
-                  <div className="grid grid-cols-3 gap-2 pt-2 border-t border-[#F5EDE2] text-[11px]">
-                    <div>
-                      <span className="text-zinc-400 block">Amount</span>
-                      <span className="font-semibold">{fmt(total)}</span>
-                    </div>
-                    <div>
-                      <span className="text-zinc-400 block">
-                        Advance {item.bookingDate ? `(${item.bookingDate})` : ""}
-                      </span>
-                      <span className="font-semibold text-emerald-700">
-                        {fmt(item.advancePaid || 0)}
-                      </span>
-                    </div>
-                    <div>
-                      <span className="text-zinc-400 block">Remaining</span>
-                      <span className="font-semibold text-rose-700">
-                        {fmt(remaining)}
-                      </span>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            );
-          })}
+      {/* Bulk Action Bar */}
+      {selectedIds.size > 0 && (
+        <div className="rounded-xl bg-[#451526] text-white px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+          <span>{selectedIds.size} booking(s) selected</span>
+          <div className="flex flex-wrap gap-2">
+            <select
+              onChange={async (e) => {
+                if (!e.target.value) return;
+                await fetch("/api/vendors", {
+                  method: "PATCH",
+                  headers: { "Content-Type": "application/json" },
+                  body: JSON.stringify({
+                    bulkIds: Array.from(selectedIds),
+                    status: e.target.value,
+                  }),
+                });
+                setSelectedIds(new Set());
+                loadData();
+              }}
+              className="h-7 rounded bg-white text-zinc-900 px-2 text-xs"
+              defaultValue=""
+            >
+              <option value="" disabled>
+                Bulk Update Status...
+              </option>
+              {BOOKING_STATUSES.map((s) => (
+                <option key={s}>{s}</option>
+              ))}
+            </select>
+            <Button
+              size="sm"
+              variant="danger"
+              onClick={async () => {
+                if (
+                  !window.confirm(
+                    `Delete ${selectedIds.size} selected booking(s)?`
+                  )
+                )
+                  return;
+                await fetch(
+                  `/api/vendors?bulkIds=${Array.from(selectedIds).join(",")}`,
+                  { method: "DELETE" }
+                );
+                setSelectedIds(new Set());
+                loadData();
+              }}
+            >
+              Bulk Delete
+            </Button>
+          </div>
         </div>
       )}
 
-      {/* Full-size Photo Modal */}
-      {previewPhoto && (
+      {/* 2.4 Desktop Table */}
+      <div className="hidden md:block rounded-2xl bg-white border border-[#D6B879]/35 overflow-hidden shadow-2xs">
+        <div className="overflow-x-auto">
+          <table className="w-full text-xs">
+            <thead className="bg-[#F5EDE2] text-[#641E32]">
+              <tr>
+                <th className="p-2.5 w-8">
+                  <input
+                    type="checkbox"
+                    checked={
+                      filtered.length > 0 &&
+                      selectedIds.size === filtered.length
+                    }
+                    onChange={(e) =>
+                      setSelectedIds(
+                        e.target.checked
+                          ? new Set(filtered.map((r) => r.id))
+                          : new Set()
+                      )
+                    }
+                  />
+                </th>
+                <th className="p-2.5 text-left">ID / Date</th>
+                <th className="p-2.5 text-left">Person / Booking</th>
+                <th className="p-2.5 text-left">Phone &amp; Contact</th>
+                <th className="p-2.5 text-left">Category / Event</th>
+                <th className="p-2.5 text-right">Total</th>
+                <th className="p-2.5 text-right">Advance</th>
+                <th className="p-2.5 text-right">Remaining</th>
+                <th className="p-2.5 text-left">Status</th>
+                <th className="p-2.5 text-right">Actions</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-zinc-100">
+              {loading ? (
+                <tr>
+                  <td colSpan={10} className="p-6 text-center text-zinc-400">
+                    Loading bookings...
+                  </td>
+                </tr>
+              ) : filtered.length === 0 ? (
+                <tr>
+                  <td colSpan={10} className="p-8 text-center text-zinc-500">
+                    No bookings match your search or filters.
+                  </td>
+                </tr>
+              ) : (
+                filtered.map((r) => {
+                  const total = r.finalPrice || r.quotedPrice || 0;
+                  const rem = Math.max(0, total - (r.advancePaid || 0));
+                  const waHref = buildWhatsAppHref(r.phone);
+                  return (
+                    <tr key={r.id} className="hover:bg-[#FFF9F0]">
+                      <td className="p-2.5">
+                        <input
+                          type="checkbox"
+                          checked={selectedIds.has(r.id)}
+                          onChange={() =>
+                            setSelectedIds((prev) => {
+                              const next = new Set(prev);
+                              if (next.has(r.id)) next.delete(r.id);
+                              else next.add(r.id);
+                              return next;
+                            })
+                          }
+                        />
+                      </td>
+                      <td className="p-2.5">
+                        <span className="font-mono text-[11px] text-zinc-600">
+                          {r.bookingCode || r.id.slice(-6)}
+                        </span>
+                        <p className="text-[10px] text-zinc-400">
+                          {r.bookingDate}
+                        </p>
+                      </td>
+                      <td className="p-2.5">
+                        <p className="font-semibold text-[#292020]">
+                          {r.vendorName}
+                        </p>
+                        {r.personName && r.personName !== r.vendorName && (
+                          <p className="text-[11px] text-zinc-500">
+                            {r.personName}
+                          </p>
+                        )}
+                      </td>
+                      <td className="p-2.5">
+                        <div className="flex items-center gap-1.5">
+                          <a
+                            href={buildTelHref(r.phone)}
+                            onClick={(e) => {
+                              if (
+                                !window.confirm(
+                                  `Call ${r.personName || r.vendorName} (${r.phone})?`
+                                )
+                              )
+                                e.preventDefault();
+                            }}
+                            className="inline-flex items-center gap-1 text-[#641E32] font-medium hover:underline"
+                          >
+                            <Phone className="w-3 h-3" />
+                            {r.phone}
+                          </a>
+                          {waHref && (
+                            <a
+                              href={waHref}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200"
+                              title="Open WhatsApp"
+                            >
+                              <MessageCircle className="w-3 h-3" />
+                            </a>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => {
+                              navigator.clipboard?.writeText(r.phone);
+                              notify("Phone copied!");
+                            }}
+                            className="text-zinc-400 hover:text-zinc-700 cursor-pointer"
+                            title="Copy phone"
+                          >
+                            <Copy className="w-3 h-3" />
+                          </button>
+                        </div>
+                      </td>
+                      <td className="p-2.5">
+                        <Badge variant="neutral">{r.category}</Badge>
+                        {r.event?.name && (
+                          <p className="text-[10px] text-zinc-500 mt-0.5">
+                            {r.event.name}
+                          </p>
+                        )}
+                      </td>
+                      <td className="p-2.5 text-right font-medium">
+                        {fmt(total)}
+                      </td>
+                      <td className="p-2.5 text-right font-medium text-emerald-700">
+                        {fmt(r.advancePaid || 0)}
+                      </td>
+                      <td className="p-2.5 text-right font-semibold text-rose-700">
+                        {fmt(rem)}
+                      </td>
+                      <td className="p-2.5 space-y-1">
+                        <Badge
+                          variant={
+                            r.paymentStatus === "Paid"
+                              ? "emerald"
+                              : r.paymentStatus === "Partial"
+                              ? "amber"
+                              : "neutral"
+                          }
+                        >
+                          {r.paymentStatus}
+                        </Badge>
+                        <p className="text-[10px] text-zinc-500">{r.status}</p>
+                      </td>
+                      <td className="p-2.5 text-right">
+                        <div className="inline-flex gap-1">
+                          <Button
+                            size="icon"
+                            variant="ghost"
+                            title="View Details"
+                            onClick={() => setViewingItem(r)}
+                          >
+                            <Eye className="w-3.5 h-3.5" />
+                          </Button>
+                          <Button
+                            size="icon"
+                            variant="ghost"
+                            title="Add Payment"
+                            onClick={() => setPaymentModalItem(r)}
+                          >
+                            <IndianRupee className="w-3.5 h-3.5 text-emerald-700" />
+                          </Button>
+                          <Link href="/dashboard/bills" title="View Bills">
+                            <Button size="icon" variant="ghost">
+                              <Receipt className="w-3.5 h-3.5 text-[#641E32]" />
+                            </Button>
+                          </Link>
+                          <Button
+                            size="icon"
+                            variant="ghost"
+                            title="Edit"
+                            onClick={() => {
+                              setEditingId(r.id);
+                              setForm({
+                                vendorName: r.vendorName,
+                                personName: r.personName,
+                                phone: r.phone,
+                                alternatePhone: r.alternatePhone,
+                                category: r.category,
+                                eventId: r.eventId || "",
+                                bookingDate: r.bookingDate,
+                                serviceDate: r.serviceDate,
+                                venue: r.venue,
+                                finalPrice: String(total),
+                                advancePaid: String(r.advancePaid || 0),
+                                paymentMethod: r.paymentMethod || "UPI",
+                                paymentStatus: r.paymentStatus || "Pending",
+                                status: r.status || "Booked",
+                                responsiblePerson: r.responsiblePerson || "",
+                                referenceNo: r.referenceNo || "",
+                                description: r.description || "",
+                                notes: r.notes || "",
+                                attachmentUrl: r.attachmentUrl || "",
+                              });
+                              setShowForm(true);
+                              window.scrollTo({ top: 0, behavior: "smooth" });
+                            }}
+                          >
+                            <Edit2 className="w-3.5 h-3.5" />
+                          </Button>
+                          <Button
+                            size="icon"
+                            variant="ghost"
+                            title="Delete"
+                            onClick={async () => {
+                              if (
+                                !window.confirm(
+                                  `Delete booking "${r.vendorName}"?`
+                                )
+                              )
+                                return;
+                              await fetch(`/api/vendors?id=${r.id}`, {
+                                method: "DELETE",
+                              });
+                              loadData();
+                            }}
+                          >
+                            <Trash2 className="w-3.5 h-3.5 text-red-600" />
+                          </Button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })
+              )}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      {/* 2.4 Mobile Responsive Booking Cards */}
+      <div className="md:hidden space-y-3">
+        {filtered.map((r) => {
+          const total = r.finalPrice || r.quotedPrice || 0;
+          const rem = Math.max(0, total - (r.advancePaid || 0));
+          const waHref = buildWhatsAppHref(r.phone);
+          return (
+            <div
+              key={r.id}
+              className="rounded-2xl bg-white border border-[#D6B879]/35 p-4 space-y-3 shadow-2xs"
+            >
+              <div className="flex items-start justify-between gap-2">
+                <div>
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    <Badge variant="rose">{r.category}</Badge>
+                    <Badge
+                      variant={
+                        r.paymentStatus === "Paid" ? "emerald" : "amber"
+                      }
+                    >
+                      {r.paymentStatus}
+                    </Badge>
+                    <span className="text-[10px] font-mono text-zinc-400">
+                      {r.bookingCode || r.id.slice(-6)}
+                    </span>
+                  </div>
+                  <h3 className="text-sm font-semibold text-[#292020] mt-1">
+                    {r.vendorName}
+                  </h3>
+                  {r.personName && r.personName !== r.vendorName && (
+                    <p className="text-xs text-zinc-500">{r.personName}</p>
+                  )}
+                </div>
+                <Button
+                  size="icon"
+                  variant="ghost"
+                  onClick={() => setViewingItem(r)}
+                >
+                  <Eye className="w-4 h-4" />
+                </Button>
+              </div>
+
+              <div className="grid grid-cols-3 gap-2 py-2 border-y border-[#F5EDE2] text-xs">
+                <div>
+                  <span className="text-[10px] text-zinc-400 block">Total</span>
+                  <span className="font-semibold">{fmt(total)}</span>
+                </div>
+                <div>
+                  <span className="text-[10px] text-zinc-400 block">
+                    Advance
+                  </span>
+                  <span className="font-semibold text-emerald-700">
+                    {fmt(r.advancePaid || 0)}
+                  </span>
+                </div>
+                <div>
+                  <span className="text-[10px] text-zinc-400 block">
+                    Remaining
+                  </span>
+                  <span className="font-semibold text-rose-700">
+                    {fmt(rem)}
+                  </span>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap gap-2">
+                <a
+                  href={buildTelHref(r.phone)}
+                  className="flex-1 inline-flex items-center justify-center gap-1 h-9 rounded-xl bg-[#641E32] text-white text-xs font-medium"
+                >
+                  <Phone className="w-3.5 h-3.5" />
+                  Call
+                </a>
+                {waHref && (
+                  <a
+                    href={waHref}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="flex-1 inline-flex items-center justify-center gap-1 h-9 rounded-xl bg-emerald-600 text-white text-xs font-medium"
+                  >
+                    <MessageCircle className="w-3.5 h-3.5" />
+                    WhatsApp
+                  </a>
+                )}
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => setPaymentModalItem(r)}
+                >
+                  + Pay
+                </Button>
+                <Button
+                  size="icon"
+                  variant="danger"
+                  onClick={async () => {
+                    if (!window.confirm(`Delete ${r.vendorName}?`)) return;
+                    await fetch(`/api/vendors?id=${r.id}`, {
+                      method: "DELETE",
+                    });
+                    loadData();
+                  }}
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                </Button>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+
+      {/* Bulk Contact Entry Modal */}
+      {showBulkModal && (
+        <BulkContactModal
+          existingPhones={existingPhones}
+          categories={BOOKING_CATEGORIES}
+          events={events}
+          onClose={() => setShowBulkModal(false)}
+          onSaved={loadData}
+        />
+      )}
+
+      {/* View Details Modal */}
+      {viewingItem && (
         <div
-          className="fixed inset-0 z-50 bg-black/85 flex items-center justify-center p-4"
-          onClick={() => setPreviewPhoto(null)}
+          className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4"
+          onClick={() => setViewingItem(null)}
         >
-          <button
-            type="button"
-            onClick={() => setPreviewPhoto(null)}
-            className="absolute top-4 right-4 w-10 h-10 rounded-full bg-white/15 text-white flex items-center justify-center cursor-pointer"
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="bg-white rounded-3xl max-w-lg w-full p-6 space-y-3 shadow-2xl"
           >
-            <X className="w-5 h-5" />
-          </button>
-          <img
-            src={previewPhoto}
-            alt="Full receipt"
-            className="max-h-[90vh] max-w-[92vw] object-contain rounded-lg"
-          />
+            <div className="flex justify-between items-start">
+              <div>
+                <Badge variant="rose">{viewingItem.category}</Badge>
+                <h3 className="font-luxury text-xl font-semibold text-[#641E32] mt-1">
+                  {viewingItem.vendorName}
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setViewingItem(null)}
+                className="p-1.5 rounded-full bg-zinc-100 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="text-xs space-y-1.5 text-zinc-700">
+              <p>
+                <strong>Booking ID:</strong> {viewingItem.bookingCode || viewingItem.id}
+              </p>
+              <p>
+                <strong>Person:</strong> {viewingItem.personName || "—"}
+              </p>
+              <p>
+                <strong>Phone:</strong> {viewingItem.phone}
+              </p>
+              <p>
+                <strong>Venue:</strong> {viewingItem.venue || "—"}
+              </p>
+              <p>
+                <strong>Booking Date:</strong> {viewingItem.bookingDate || "—"}
+              </p>
+              <p>
+                <strong>Notes:</strong> {viewingItem.notes || "—"}
+              </p>
+            </div>
+            {viewingItem.attachmentUrl && (
+              <img
+                src={viewingItem.attachmentUrl}
+                alt="Attachment"
+                className="max-h-60 w-full object-contain rounded-xl border border-zinc-200"
+              />
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* Add Payment Modal */}
+      {paymentModalItem && (
+        <div
+          className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4"
+          onClick={() => setPaymentModalItem(null)}
+        >
+          <form
+            onClick={(e) => e.stopPropagation()}
+            onSubmit={handleRecordPayment}
+            className="bg-white rounded-3xl max-w-md w-full p-6 space-y-3 shadow-2xl"
+          >
+            <h3 className="text-base font-semibold text-[#641E32]">
+              Add Payment — {paymentModalItem.vendorName}
+            </h3>
+            <Input
+              required
+              type="number"
+              min={1}
+              placeholder="Payment Amount (₹) *"
+              value={paymentForm.amount}
+              onChange={(e) =>
+                setPaymentForm({ ...paymentForm, amount: e.target.value })
+              }
+            />
+            <Input
+              type="date"
+              value={paymentForm.paymentDate}
+              onChange={(e) =>
+                setPaymentForm({ ...paymentForm, paymentDate: e.target.value })
+              }
+            />
+            <select
+              value={paymentForm.paymentMethod}
+              onChange={(e) =>
+                setPaymentForm({
+                  ...paymentForm,
+                  paymentMethod: e.target.value,
+                })
+              }
+              className="h-9 w-full rounded-lg border border-zinc-200 px-2.5 text-sm bg-white"
+            >
+              {PAYMENT_METHODS.map((m) => (
+                <option key={m}>{m}</option>
+              ))}
+            </select>
+            <Input
+              placeholder="UTR / Reference Number"
+              value={paymentForm.referenceNo}
+              onChange={(e) =>
+                setPaymentForm({ ...paymentForm, referenceNo: e.target.value })
+              }
+            />
+            <div className="flex justify-end gap-2 pt-2">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setPaymentModalItem(null)}
+              >
+                Cancel
+              </Button>
+              <Button type="submit" variant="primary">
+                Save Payment
+              </Button>
+            </div>
+          </form>
         </div>
       )}
     </div>
