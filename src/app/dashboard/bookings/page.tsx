@@ -36,6 +36,17 @@ import {
   parseExtraPhones,
 } from "@/lib/validation/phone";
 
+interface BookingPaymentItem {
+  id: string;
+  title: string;
+  amount: number;
+  paymentDate: string;
+  paymentMethod: string;
+  referenceNo?: string | null;
+  notes?: string | null;
+  createdAt?: string;
+}
+
 interface BookingRecord {
   id: string;
   bookingCode: string;
@@ -62,6 +73,7 @@ interface BookingRecord {
   attachmentUrl: string;
   eventId: string | null;
   event?: { id: string; name: string; category: string } | null;
+  payments?: BookingPaymentItem[];
 }
 
 const BOOKING_CATEGORIES = [
@@ -90,6 +102,35 @@ const PAYMENT_STATUSES = ["Pending", "Partial", "Paid"];
 const PAYMENT_METHODS = ["UPI", "Cash", "Bank Transfer", "Card", "Cheque"];
 
 const fmt = (n: number) => `₹${Math.round(n).toLocaleString("en-IN")}`;
+
+const nowLocalDateTimeInput = () => {
+  const d = new Date();
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+};
+
+const formatPaymentDateTime = (paymentDate?: string | null, createdAt?: string) => {
+  const raw = paymentDate || createdAt || "";
+  if (!raw) return "—";
+  const parsed = new Date(raw);
+  if (!Number.isNaN(parsed.getTime())) {
+    if (raw.includes("T") || raw.includes(":")) {
+      return parsed.toLocaleString("en-IN", {
+        day: "2-digit",
+        month: "short",
+        year: "numeric",
+        hour: "2-digit",
+        minute: "2-digit",
+      });
+    }
+    return parsed.toLocaleDateString("en-IN", {
+      day: "2-digit",
+      month: "short",
+      year: "numeric",
+    });
+  }
+  return raw;
+};
 
 export default function BookingsManagementPage() {
   const [records, setRecords] = useState<BookingRecord[]>([]);
@@ -122,7 +163,7 @@ export default function BookingsManagementPage() {
     useState<BookingRecord | null>(null);
   const [paymentForm, setPaymentForm] = useState({
     amount: "",
-    paymentDate: new Date().toISOString().slice(0, 10),
+    paymentDate: nowLocalDateTimeInput(),
     paymentMethod: "UPI",
     referenceNo: "",
     notes: "",
@@ -177,8 +218,12 @@ export default function BookingsManagementPage() {
       const res = await fetch("/api/vendors");
       const data = await res.json();
       if (res.ok) {
-        setRecords(data.vendors || []);
+        const list: BookingRecord[] = data.vendors || [];
+        setRecords(list);
         setEvents(data.events || []);
+        setViewingItem((prev) =>
+          prev ? list.find((item) => item.id === prev.id) || prev : null
+        );
       }
     } finally {
       setLoading(false);
@@ -431,7 +476,7 @@ export default function BookingsManagementPage() {
       setPaymentModalItem(null);
       setPaymentForm({
         amount: "",
-        paymentDate: new Date().toISOString().slice(0, 10),
+        paymentDate: nowLocalDateTimeInput(),
         paymentMethod: "UPI",
         referenceNo: "",
         notes: "",
@@ -1384,7 +1429,7 @@ export default function BookingsManagementPage() {
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="bg-white rounded-3xl max-w-lg w-full p-6 space-y-3 shadow-2xl"
+            className="bg-white rounded-3xl max-w-lg w-full max-h-[90dvh] overflow-y-auto p-5 sm:p-6 space-y-3 shadow-2xl"
           >
             <div className="flex justify-between items-start">
               <div>
@@ -1454,6 +1499,85 @@ export default function BookingsManagementPage() {
                 );
               })}
             </div>
+            {/* Payment & Installment History */}
+            <div className="rounded-xl border border-zinc-200 bg-zinc-50/70 p-3 space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-[#641E32]">
+                  Installments &amp; Payment History
+                </p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPaymentForm({
+                      amount: "",
+                      paymentDate: nowLocalDateTimeInput(),
+                      paymentMethod: "UPI",
+                      referenceNo: "",
+                      notes: "",
+                    });
+                    setPaymentModalItem(viewingItem);
+                  }}
+                  className="inline-flex items-center gap-1 rounded-lg bg-[#641E32] px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-[#451526]"
+                >
+                  <Plus className="w-3 h-3" /> Add Installment
+                </button>
+              </div>
+              <div className="grid grid-cols-3 gap-2 text-center text-xs">
+                <div className="rounded-lg bg-white p-2 border border-zinc-100">
+                  <span className="block text-[10px] text-zinc-500">Total</span>
+                  <strong className="text-[#292020]">
+                    {fmt(viewingItem.finalPrice || viewingItem.quotedPrice || 0)}
+                  </strong>
+                </div>
+                <div className="rounded-lg bg-emerald-50 p-2 border border-emerald-100">
+                  <span className="block text-[10px] text-emerald-700">Paid</span>
+                  <strong className="text-emerald-800">{fmt(viewingItem.advancePaid || 0)}</strong>
+                </div>
+                <div className="rounded-lg bg-rose-50 p-2 border border-rose-100">
+                  <span className="block text-[10px] text-rose-700">Remaining</span>
+                  <strong className="text-rose-800">
+                    {fmt(
+                      Math.max(
+                        0,
+                        (viewingItem.finalPrice || viewingItem.quotedPrice || 0) -
+                          (viewingItem.advancePaid || 0)
+                      )
+                    )}
+                  </strong>
+                </div>
+              </div>
+              {viewingItem.payments && viewingItem.payments.length > 0 ? (
+                <div className="space-y-1.5 max-h-48 overflow-y-auto">
+                  {viewingItem.payments.map((p, idx) => (
+                    <div
+                      key={p.id || idx}
+                      className="flex items-start justify-between gap-2 rounded-lg bg-white px-2.5 py-2 text-xs border border-zinc-100"
+                    >
+                      <div className="min-w-0">
+                        <p className="font-semibold text-emerald-700">
+                          {fmt(p.amount)} <span className="font-normal text-zinc-500">• {p.paymentMethod}</span>
+                        </p>
+                        <p className="text-[11px] text-zinc-500">
+                          {formatPaymentDateTime(p.paymentDate, p.createdAt)}
+                          {p.referenceNo ? ` • Ref: ${p.referenceNo}` : ""}
+                        </p>
+                        {p.notes && <p className="text-[11px] text-zinc-600 mt-0.5">{p.notes}</p>}
+                      </div>
+                      <span className="shrink-0 rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700">
+                        Paid
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <p className="text-[11px] text-zinc-500 text-center py-2">
+                  {(viewingItem.advancePaid || 0) > 0
+                    ? `Initial advance of ${fmt(viewingItem.advancePaid)} recorded. Click "+ Add Installment" to log another payment with date & time.`
+                    : "No installments recorded yet."}
+                </p>
+              )}
+            </div>
+
             {viewingItem.attachmentUrl && (
               viewingItem.attachmentUrl.toLowerCase().endsWith(".pdf") ? (
                 <a
@@ -1568,25 +1692,50 @@ export default function BookingsManagementPage() {
             className="bg-white rounded-3xl max-w-md w-full p-6 space-y-3 shadow-2xl"
           >
             <h3 className="text-base font-semibold text-[#641E32]">
-              Add Payment — {paymentModalItem.vendorName}
+              Add Installment / Payment — {paymentModalItem.vendorName}
             </h3>
+            <div className="rounded-xl bg-[#FFF9F0] border border-[#D6B879]/40 px-3 py-2 text-xs flex flex-wrap justify-between gap-2">
+              <span>
+                Total: <strong>{fmt(paymentModalItem.finalPrice || paymentModalItem.quotedPrice || 0)}</strong>
+              </span>
+              <span className="text-emerald-700">
+                Paid: <strong>{fmt(paymentModalItem.advancePaid || 0)}</strong>
+              </span>
+              <span className="text-rose-700">
+                Remaining:{" "}
+                <strong>
+                  {fmt(
+                    Math.max(
+                      0,
+                      (paymentModalItem.finalPrice || paymentModalItem.quotedPrice || 0) -
+                        (paymentModalItem.advancePaid || 0)
+                    )
+                  )}
+                </strong>
+              </span>
+            </div>
             <Input
               required
               type="number"
               min={1}
-              placeholder="Payment Amount (₹) *"
+              placeholder="Installment Amount (₹) *"
               value={paymentForm.amount}
               onChange={(e) =>
                 setPaymentForm({ ...paymentForm, amount: e.target.value })
               }
             />
-            <Input
-              type="date"
-              value={paymentForm.paymentDate}
-              onChange={(e) =>
-                setPaymentForm({ ...paymentForm, paymentDate: e.target.value })
-              }
-            />
+            <div>
+              <label className="block text-[11px] font-medium text-zinc-600 mb-1">
+                Payment Date &amp; Time
+              </label>
+              <Input
+                type="datetime-local"
+                value={paymentForm.paymentDate}
+                onChange={(e) =>
+                  setPaymentForm({ ...paymentForm, paymentDate: e.target.value })
+                }
+              />
+            </div>
             <select
               value={paymentForm.paymentMethod}
               onChange={(e) =>
@@ -1606,6 +1755,13 @@ export default function BookingsManagementPage() {
               value={paymentForm.referenceNo}
               onChange={(e) =>
                 setPaymentForm({ ...paymentForm, referenceNo: e.target.value })
+              }
+            />
+            <Input
+              placeholder="Notes (e.g., 2nd installment, Cash given to manager)"
+              value={paymentForm.notes}
+              onChange={(e) =>
+                setPaymentForm({ ...paymentForm, notes: e.target.value })
               }
             />
             <div className="flex justify-end gap-2 pt-2">
