@@ -410,18 +410,7 @@ export function CanvaInvitationStudio() {
   };
 
   // Single PDF Export via pdf-lib (lossless original pages + overlay ONLY on targetPageIndex)
-  const buildPdfFilename = (proj: StudioAutosaveProject) => {
-    const guestText =
-      proj.layersByPage[proj.targetPageIndex]?.[0]?.text || "";
-    const firstLine = guestText.split(/\r?\n/)[0]?.trim() || "";
-    const safeGuest = firstLine
-      .replace(/[\\/:*?"<>|]+/g, "")
-      .replace(/\s+/g, "-")
-      .slice(0, 40);
-    const base =
-      proj.name.toLowerCase().replace(/[^a-z0-9]+/gi, "-") || "wedding-card";
-    return safeGuest ? `${base}-${safeGuest}.pdf` : `${base}.pdf`;
-  };
+  const buildPdfFilename = () => "Mohit Rathor Wedding Invitation Card.pdf";
 
   const handleDownloadPdf = async (shareDirect = false) => {
     if (!project || project.pages.length === 0) return;
@@ -448,7 +437,7 @@ export function CanvaInvitationStudio() {
         isCancelled: () => exportCancelRef.current,
       });
 
-      const filename = buildPdfFilename(project);
+      const filename = buildPdfFilename();
       const blob = new Blob([pdfBytes as BlobPart], {
         type: "application/pdf",
       });
