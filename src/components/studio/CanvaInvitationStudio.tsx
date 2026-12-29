@@ -1182,11 +1182,10 @@ export function CanvaInvitationStudio() {
             onClick={() =>
               setMobileSheet((curr) => (curr === id ? null : id))
             }
-            className={`flex-1 flex flex-col items-center justify-center gap-0.5 py-1.5 px-1 rounded-xl text-[11px] font-medium min-w-0 transition-colors ${
-              mobileSheet === id
-                ? "text-[#641E32] bg-[#FFF9F0] font-semibold"
-                : "text-zinc-600 hover:bg-zinc-50"
-            }`}
+            className={`flex-1 flex flex-col items-center justify-center gap-0.5 py-1.5 px-1 rounded-xl text-[11px] font-medium min-w-0 transition-colors ${mobileSheet === id
+              ? "text-[#641E32] bg-[#FFF9F0] font-semibold"
+              : "text-zinc-600 hover:bg-zinc-50"
+              }`}
           >
             <Icon className="w-4 h-4 shrink-0" />
             <span className="truncate max-w-full">{label}</span>

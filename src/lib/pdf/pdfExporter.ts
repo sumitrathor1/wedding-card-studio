@@ -5,6 +5,62 @@ import { ensureFontsForLayers } from "@/lib/fonts/fontLoader";
 import { getPdfBytesFromDb, StudioPageMeta } from "@/lib/storage/studioCacheDb";
 import { TextLayerConfig } from "@/types/canvas";
 
+function splitGraphemes(text: string): string[] {
+  if (typeof Intl !== "undefined" && "Segmenter" in Intl) {
+    const seg = new Intl.Segmenter("hi", { granularity: "grapheme" });
+    return Array.from(seg.segment(text), (s) => s.segment);
+  }
+  return Array.from(text);
+}
+
+/**
+ * Wraps multiline text to match CSS `white-space: pre-wrap; word-break: break-word`.
+ */
+function wrapTextLines(
+  ctx: CanvasRenderingContext2D,
+  text: string,
+  maxWidth: number
+): string[] {
+  const paragraphs = text.split(/\r?\n/);
+  const result: string[] = [];
+
+  for (const para of paragraphs) {
+    if (para === "") {
+      result.push("");
+      continue;
+    }
+    const words = para.split(/(\s+)/);
+    let currentLine = "";
+
+    for (const token of words) {
+      if (!token) continue;
+      const candidate = currentLine + token;
+      if (ctx.measureText(candidate).width <= maxWidth || currentLine === "") {
+        if (ctx.measureText(candidate).width <= maxWidth) {
+          currentLine = candidate;
+        } else {
+          // Single token wider than maxWidth: break by grapheme clusters
+          const graphemes = splitGraphemes(token);
+          for (const g of graphemes) {
+            if (ctx.measureText(currentLine + g).width <= maxWidth || currentLine === "") {
+              currentLine += g;
+            } else {
+              result.push(currentLine.trimEnd());
+              currentLine = g;
+            }
+          }
+        }
+      } else {
+        result.push(currentLine.trimEnd());
+        currentLine = token.trimStart();
+      }
+    }
+    result.push(currentLine.trimEnd());
+  }
+
+  return result;
+}
+
 /**
  * Renders multiline Hindi/English text layers onto a transparent PNG buffer
  * using browser HarfBuzz/Canvas shaping so Devanagari matras & conjuncts
@@ -34,7 +90,8 @@ export async function renderTextOverlayPng(
     ctx.globalAlpha = layer.opacity;
     ctx.fillStyle = layer.fill;
     ctx.font = `${layer.fontStyle || "normal"} ${layer.fontWeight || 400} ${layer.fontSize}px "${layer.fontFamily}", sans-serif`;
-    ctx.textBaseline = "top";
+    // Match CSS line-height vertical centering inside each line box
+    ctx.textBaseline = "middle";
 
     if (layer.inkTexture) {
       ctx.shadowColor = layer.fill;
@@ -51,7 +108,11 @@ export async function renderTextOverlayPng(
       ctxWithSpacing.letterSpacing = `${(layer.charSpacing || 0) * 0.05}px`;
     }
 
-    const lines = layer.text.split(/\r?\n/);
+    const availableWidth =
+      layer.width && layer.width > 0
+        ? layer.width
+        : Math.max(120, pageWidth - layer.left - 24);
+    const lines = wrapTextLines(ctx, layer.text, availableWidth);
     const lineAdvance = layer.fontSize * (layer.lineHeight || 1.2);
     const boxWidth =
       layer.width && layer.width > 0
@@ -74,7 +135,7 @@ export async function renderTextOverlayPng(
         ctx.textAlign = "left";
         xOffset = 0;
       }
-      ctx.fillText(line, xOffset, i * lineAdvance);
+      ctx.fillText(line, xOffset, i * lineAdvance + lineAdvance / 2);
     }
 
     ctx.restore();
