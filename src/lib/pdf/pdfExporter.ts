@@ -90,8 +90,8 @@ export async function renderTextOverlayPng(
     ctx.globalAlpha = layer.opacity;
     ctx.fillStyle = layer.fill;
     ctx.font = `${layer.fontStyle || "normal"} ${layer.fontWeight || 400} ${layer.fontSize}px "${layer.fontFamily}", sans-serif`;
-    // Match CSS line-height vertical centering inside each line box
-    ctx.textBaseline = "middle";
+    // Match HTML/CSS line-box layout using fontBoundingBoxAscent/Descent
+    ctx.textBaseline = "alphabetic";
 
     if (layer.inkTexture) {
       ctx.shadowColor = layer.fill;
@@ -114,6 +114,18 @@ export async function renderTextOverlayPng(
         : Math.max(120, pageWidth - layer.left - 24);
     const lines = wrapTextLines(ctx, layer.text, availableWidth);
     const lineAdvance = layer.fontSize * (layer.lineHeight || 1.2);
+    const sampleMetrics = ctx.measureText("Hgक");
+    const fontAscent =
+      typeof sampleMetrics.fontBoundingBoxAscent === "number" &&
+      sampleMetrics.fontBoundingBoxAscent > 0
+        ? sampleMetrics.fontBoundingBoxAscent
+        : layer.fontSize * 0.82;
+    const fontDescent =
+      typeof sampleMetrics.fontBoundingBoxDescent === "number" &&
+      sampleMetrics.fontBoundingBoxDescent >= 0
+        ? sampleMetrics.fontBoundingBoxDescent
+        : layer.fontSize * 0.24;
+    const halfLeading = (lineAdvance - (fontAscent + fontDescent)) / 2;
     const boxWidth =
       layer.width && layer.width > 0
         ? layer.width
@@ -135,7 +147,7 @@ export async function renderTextOverlayPng(
         ctx.textAlign = "left";
         xOffset = 0;
       }
-      ctx.fillText(line, xOffset, i * lineAdvance + lineAdvance / 2);
+      ctx.fillText(line, xOffset, i * lineAdvance + halfLeading + fontAscent);
     }
 
     ctx.restore();

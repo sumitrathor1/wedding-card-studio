@@ -1,0 +1,25 @@
+{
+  "name": "Mohit & Divya Wedding",
+  "short_name": "Mohit ❤️ Divya",
+  "description": "Wedding Invitation Studio & Celebration Management for Mohit Rathor & Divya Rathor",
+  "start_url": "/wedding/dashboard",
+  "scope": "/wedding/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#FFF9F0",
+  "theme_color": "#641E32",
+  "icons": [
+    {
+      "src": "/wedding/icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/wedding/icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

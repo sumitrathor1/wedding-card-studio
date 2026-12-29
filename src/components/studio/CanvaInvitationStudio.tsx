@@ -101,6 +101,10 @@ export function CanvaInvitationStudio() {
 
   // Selection & Undo/Redo history
   const [selectedLayerId, setSelectedLayerId] = useState<string | null>(null);
+  const projectRef = useRef<StudioAutosaveProject | null>(null);
+  useEffect(() => {
+    projectRef.current = project;
+  }, [project]);
   const pastRef = useRef<Record<number, TextLayerConfig[]>[]>([]);
   const futureRef = useRef<Record<number, TextLayerConfig[]>[]>([]);
   const [historyState, setHistoryState] = useState({
@@ -236,12 +240,12 @@ export function CanvaInvitationStudio() {
       updater: (prev: StudioAutosaveProject) => StudioAutosaveProject,
       commitHistory = false
     ) => {
-      setProject((prev) => {
-        if (!prev) return prev;
+      const current = projectRef.current;
+      if (current) {
         if (commitHistory) {
           pastRef.current = [
             ...pastRef.current.slice(-34),
-            prev.layersByPage,
+            current.layersByPage,
           ];
           futureRef.current = [];
           setHistoryState({
@@ -249,6 +253,14 @@ export function CanvaInvitationStudio() {
             canRedo: false,
           });
         }
+        const next = updater(current);
+        projectRef.current = next;
+        setProject(next);
+        scheduleAutosave(next);
+        return;
+      }
+      setProject((prev) => {
+        if (!prev) return prev;
         const next = updater(prev);
         scheduleAutosave(next);
         return next;
@@ -398,7 +410,20 @@ export function CanvaInvitationStudio() {
   };
 
   // Single PDF Export via pdf-lib (lossless original pages + overlay ONLY on targetPageIndex)
-  const handleDownloadPdf = async () => {
+  const buildPdfFilename = (proj: StudioAutosaveProject) => {
+    const guestText =
+      proj.layersByPage[proj.targetPageIndex]?.[0]?.text || "";
+    const firstLine = guestText.split(/\r?\n/)[0]?.trim() || "";
+    const safeGuest = firstLine
+      .replace(/[\\/:*?"<>|]+/g, "")
+      .replace(/\s+/g, "-")
+      .slice(0, 40);
+    const base =
+      proj.name.toLowerCase().replace(/[^a-z0-9]+/gi, "-") || "wedding-card";
+    return safeGuest ? `${base}-${safeGuest}.pdf` : `${base}.pdf`;
+  };
+
+  const handleDownloadPdf = async (shareDirect = false) => {
     if (!project || project.pages.length === 0) return;
     exportCancelRef.current = false;
     setExportProgress({
@@ -423,13 +448,23 @@ export function CanvaInvitationStudio() {
         isCancelled: () => exportCancelRef.current,
       });
 
+      const filename = buildPdfFilename(project);
       const blob = new Blob([pdfBytes as BlobPart], {
         type: "application/pdf",
       });
-      triggerBlobDownload(
-        blob,
-        `${project.name.toLowerCase().replace(/[^a-z0-9]+/gi, "-") || "wedding-invitation"}.pdf`
-      );
+
+      if (shareDirect && typeof navigator !== "undefined" && "share" in navigator) {
+        const file = new File([blob], filename, { type: "application/pdf" });
+        if (!navigator.canShare || navigator.canShare({ files: [file] })) {
+          await navigator.share({
+            files: [file],
+            title: project.name,
+          });
+          return;
+        }
+      }
+
+      triggerBlobDownload(blob, filename);
     } finally {
       setExportProgress({ running: false, done: 0, total: 0, label: "" });
     }
@@ -792,7 +827,7 @@ export function CanvaInvitationStudio() {
             size="sm"
             variant="primary"
             disabled={exportProgress.running || project.pages.length === 0}
-            onClick={handleDownloadPdf}
+            onClick={() => void handleDownloadPdf(false)}
           >
             {exportProgress.running ? (
               <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -1203,19 +1238,39 @@ export function CanvaInvitationStudio() {
             onClick={(e) => e.stopPropagation()}
             className="bg-white rounded-t-3xl shadow-2xl max-h-[82dvh] flex flex-col overflow-hidden border-t border-[#D6B879]/40 pb-[env(safe-area-inset-bottom)]"
           >
-            <div className="px-4 py-3 border-b border-zinc-100 flex items-center justify-between">
+            <div className="px-4 py-3 border-b border-zinc-100 flex items-center justify-between gap-2">
               <span className="text-sm font-semibold text-[#641E32] capitalize">
                 {mobileSheet === "properties"
                   ? "Text & Position"
                   : mobileSheet}
               </span>
-              <button
-                type="button"
-                onClick={() => setMobileSheet(null)}
-                className="p-1.5 rounded-full bg-zinc-100 text-zinc-600"
-              >
-                <X className="w-4 h-4" />
-              </button>
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  disabled={!historyState.canUndo}
+                  onClick={handleUndo}
+                  title="Undo"
+                  className="inline-flex items-center gap-1 rounded-lg border border-zinc-200 bg-white px-2 py-1 text-xs font-medium text-zinc-700 disabled:opacity-35"
+                >
+                  <Undo2 className="w-3.5 h-3.5" /> Undo
+                </button>
+                <button
+                  type="button"
+                  disabled={!historyState.canRedo}
+                  onClick={handleRedo}
+                  title="Redo"
+                  className="inline-flex items-center gap-1 rounded-lg border border-zinc-200 bg-white px-2 py-1 text-xs font-medium text-zinc-700 disabled:opacity-35"
+                >
+                  <Redo2 className="w-3.5 h-3.5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setMobileSheet(null)}
+                  className="p-1.5 rounded-full bg-zinc-100 text-zinc-600"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
             </div>
             <div className="flex-1 overflow-y-auto p-4">
               {mobileSheet === "properties" && (
@@ -1316,11 +1371,22 @@ export function CanvaInvitationStudio() {
                     className="w-full"
                     onClick={() => {
                       setMobileSheet(null);
-                      handleDownloadPdf();
+                      void handleDownloadPdf(false);
                     }}
                   >
                     <Download className="w-4 h-4" />
                     Download Complete PDF
+                  </Button>
+                  <Button
+                    variant="outline"
+                    size="lg"
+                    className="w-full"
+                    onClick={() => {
+                      setMobileSheet(null);
+                      void handleDownloadPdf(true);
+                    }}
+                  >
+                    Share PDF (WhatsApp)
                   </Button>
                   <Textarea
                     rows={4}
